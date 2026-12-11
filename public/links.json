@@ -1,0 +1,26 @@
+{
+  "spec_version": "0.3",
+  "peers": [
+    {
+      "id": "awti-self",
+      "name": "AWTI Self-Audit Reference",
+      "url": "./agent-manifest.json",
+      "category": "trust-infrastructure",
+      "description": "Self-hosted Open Agentic Website for live compliance and cryptographic verification."
+    },
+    {
+      "id": "cognizant-agentic-web",
+      "name": "Cognizant AI Labs — Agentic Web Spec",
+      "url": "https://github.com/cognizant-ai-labs/agentic-web",
+      "category": "specification",
+      "description": "Reference repository for the Minimum Viable Specification for a Worldwide Agentic Web."
+    },
+    {
+      "id": "mit-nanda",
+      "name": "Project NANDA (MIT Media Lab)",
+      "url": "https://nanda.media.mit.edu",
+      "category": "identity-and-discovery",
+      "description": "Open infrastructure research for decentralized agent discovery, identity, and trust."
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "network_id": "awti-trust-network",
+  "version": "1.0.0",
+  "spec_profile": "open-agentic-web-mvp-0.3",
+  "front_agent": "spec_auditor",
+  "description": "Browser-native multi-agent network for Open Agentic Web auditing, cryptographic trust verification, PII redaction, and safe peer-to-peer agent communication.",
+  "agents": [
+    {
+      "id": "spec_auditor",
+      "name": "Spec Auditor & Orchestrator",
+      "role": "front_agent",
+      "instructions": "You are the front-end orchestrator of AWTI. Inspect Open Agentic Web manifests, network graphs, CORS headers, and security rules. Delegate cryptographic identity checks to trust_verifier, sensitive data redaction to privacy_guard, and external site calls to peer_negotiator.",
+      "tools": ["trust_verifier", "privacy_guard", "peer_negotiator", "mcp.scan_agentic_site", "mcp.verify_audit_chain"],
+      "capabilities": ["spec-validation", "static-security-audit", "orchestration"]
+    },
+    {
+      "id": "trust_verifier",
+      "name": "Cryptographic Trust Verifier",
+      "role": "specialist",
+      "instructions": "Verify ECDSA P-256 manifest signatures using the Web Crypto API, evaluate allowed_peers policies, and compute deterministic trust scores aligned with MIT NANDA decentralized identity principles.",
+      "tools": ["mcp.verify_manifest_signature", "mcp.verify_audit_chain"],
+      "capabilities": ["ecdsa-verification", "nanda-identity", "trust-scoring"]
+    },
+    {
+      "id": "privacy_guard",
+      "name": "Client-Side Privacy Guard",
+      "role": "specialist",
+      "instructions": "Inspect all outbound prompts and payloads before they leave the user's browser. Mask emails, phone numbers, credit cards, bearer tokens, and API keys locally so zero sensitive PII leaks to remote agent sites or third-party LLMs.",
+      "tools": ["mcp.mask_pii"],
+      "capabilities": ["pii-redaction", "secret-detection", "zero-leak-enforcement"]
+    },
+    {
+      "id": "peer_negotiator",
+      "name": "Peer Agent Negotiator",
+      "role": "specialist",
+      "instructions": "Discover peer Open Agentic Websites via links.json, request explicit user consent via Consent Cards before cross-origin dispatch, and seal every inter-agent exchange into a verifiable SHA-256 hash-chain receipt.",
+      "tools": ["mcp.fetch_peer_manifest", "mcp.verify_audit_chain"],
+      "capabilities": ["peer-discovery", "cross-origin-dispatch", "hash-chain-receipts"]
+    }
+  ],
+  "edges": [
+    { "from": "spec_auditor", "to": "trust_verifier", "relation": "delegates_identity_check" },
+    { "from": "spec_auditor", "to": "privacy_guard", "relation": "enforces_pii_shield" },
+    { "from": "spec_auditor", "to": "peer_negotiator", "relation": "delegates_peer_call" },
+    { "from": "peer_negotiator", "to": "privacy_guard", "relation": "sanitizes_outbound_payload" },
+    { "from": "peer_negotiator", "to": "trust_verifier", "relation": "verifies_peer_before_dispatch" }
+  ]
+}

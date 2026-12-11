@@ -1,0 +1,53 @@
+{
+  "mcp_version": "2025-03-26",
+  "server_name": "awti-browser-mcp",
+  "transport": "browser-in-memory",
+  "tools": [
+    {
+      "name": "mcp.scan_agentic_site",
+      "description": "Fetch and validate an Open Agentic Website's agent-manifest.json, .network.json, links.json, CORS headers, and prompt-injection safety.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "Base URL or direct agent-manifest.json URL of the target site." }
+        },
+        "required": ["url"]
+      }
+    },
+    {
+      "name": "mcp.mask_pii",
+      "description": "Deterministically redact emails, phone numbers, credit cards, JWTs, and API keys locally in the browser.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": { "type": "string", "description": "Raw text to sanitize before external dispatch." }
+        },
+        "required": ["text"]
+      }
+    },
+    {
+      "name": "mcp.verify_manifest_signature",
+      "description": "Verify an ECDSA P-256 Web Crypto signature attached to an agent-manifest.json document.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "manifest": { "type": "object" },
+          "signature": { "type": "string" },
+          "publicKeyJwk": { "type": "object" }
+        },
+        "required": ["manifest", "signature", "publicKeyJwk"]
+      }
+    },
+    {
+      "name": "mcp.verify_audit_chain",
+      "description": "Verify the SHA-256 hash-chain integrity of an inter-agent audit log.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "entries": { "type": "array" }
+        },
+        "required": ["entries"]
+      }
+    }
+  ]
+}

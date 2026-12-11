@@ -1,0 +1,289 @@
+import { useRef, useState } from 'react';
+import { Bot, CheckCircle2, Download, Send, ShieldAlert, ShieldCheck, User } from 'lucide-react';
+import { AuditChain, type AuditEntry } from '../core/hash-chain';
+import { maskPII } from '../core/pii-guard';
+import type { SiteAuditReport } from '../core/spec-validator';
+import { callLlmRouter, type LlmConfig } from '../llm/router';
+
+interface ChatMessage {
+  id: string;
+  role: 'user' | 'agent';
+  text: string;
+  delegatedTo?: string[];
+  redactionCount?: number;
+  hash?: string;
+}
+
+interface AgentChatProps {
+  llmConfig: LlmConfig;
+  report: SiteAuditReport | null;
+}
+
+export function AgentChat({ llmConfig, report }: AgentChatProps) {
+  const chainRef = useRef(new AuditChain());
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      id: 'welcome',
+      role: 'agent',
+      text: 'Hello! I am the AWTI 4-Agent Browser Network (Spec Auditor, Trust Verifier, Privacy Guard, Peer Negotiator). Ask me to explain the scanned site, test PII redaction with an email/API key, or dispatch a safe peer check.'
+    }
+  ]);
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [entries, setEntries] = useState<AuditEntry[]>([]);
+  const [chainValid, setChainValid] = useState<boolean | null>(null);
+
+  const handleSend = async (rawText?: string) => {
+    const text = (rawText ?? input).trim();
+    if (!text || loading) return;
+    setInput('');
+    setLoading(true);
+
+    const pii = maskPII(text);
+    const userEntry = await chainRef.current.append('privacy_guard', 'sanitize_user_prompt', {
+      hasPII: pii.hasPII,
+      redactions: pii.redactions.length,
+      sanitized: pii.masked
+    });
+
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `u-${Date.now()}`,
+        role: 'user',
+        text: pii.masked,
+        redactionCount: pii.redactions.length,
+        hash: userEntry.hash.slice(0, 12)
+      }
+    ]);
+
+    const delegatedTo: string[] = [];
+    const lower = pii.masked.toLowerCase();
+    if (lower.includes('trust') || lower.includes('sign') || lower.includes('verify') || lower.includes('score')) {
+      delegatedTo.push('trust_verifier');
+    }
+    if (pii.hasPII || lower.includes('pii') || lower.includes('privacy') || lower.includes('mask')) {
+      delegatedTo.push('privacy_guard');
+    }
+    if (lower.includes('peer') || lower.includes('link') || lower.includes('site') || lower.includes('audit')) {
+      delegatedTo.push('peer_negotiator');
+    }
+    if (delegatedTo.length === 0) delegatedTo.push('spec_auditor');
+
+    const auditSummary = report
+      ? `Scanned Site: ${report.targetUrl}\nTrust Score: ${report.trustScore}/100 (Grade ${report.grade})\nChecks:\n${report.checks
+          .map((c) => `- [${c.severity.toUpperCase()}] ${c.title}: ${c.detail}`)
+          .join('\n')}`
+      : 'No site scanned yet.';
+
+    let reply = '';
+    try {
+      reply = await callLlmRouter(llmConfig, [
+        {
+          role: 'system',
+          content:
+            `You are the AWTI Open Agentic Web Browser Network (Spec Auditor, Trust Verifier, Privacy Guard, Peer Negotiator). ` +
+            `Delegated specialists: ${delegatedTo.join(', ')}. Keep answers concise and actionable.\n\n${auditSummary}`
+        },
+        { role: 'user', content: pii.masked }
+      ]);
+    } catch {
+      reply =
+        `[Deterministic Browser Runtime — ${llmConfig.provider === 'offline' ? 'Offline Mode' : 'Fallback'}]\n` +
+        `• Delegated to: ${delegatedTo.join(', ')}\n` +
+        `• PII Shield: ${pii.hasPII ? `Redacted ${pii.redactions.length} sensitive item(s) locally before dispatch` : '0 PII detected'}\n` +
+        (report
+          ? `• Current Site Audit: ${report.targetUrl} scored ${report.trustScore}/100 (${report.grade}) across ${report.checks.length} checks.`
+          : `• Tip: Scan a site in the Site Inspector tab, or add a Mozilla Otari / OpenAI key in LLM Settings for live LLM reasoning.`);
+    }
+
+    const agentEntry = await chainRef.current.append('spec_auditor', 'agent_reply', {
+      delegatedTo,
+      preview: reply.slice(0, 140)
+    });
+
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `a-${Date.now()}`,
+        role: 'agent',
+        text: reply,
+        delegatedTo,
+        hash: agentEntry.hash.slice(0, 12)
+      }
+    ]);
+    setEntries(chainRef.current.getEntries());
+    setChainValid(null);
+    setLoading(false);
+  };
+
+  const handleVerifyChain = async () => {
+    const res = await chainRef.current.verify();
+    setChainValid(res.valid);
+  };
+
+  const handleDownloadReceipt = () => {
+    const receipt = chainRef.current.exportReceipt();
+    const blob = new Blob([JSON.stringify(receipt, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `awti-audit-receipt-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-3">
+      <div className="lg:col-span-2 flex flex-col rounded-2xl border border-slate-800 bg-slate-900/70 backdrop-blur overflow-hidden">
+        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-white">
+            <Bot className="h-4 w-4 text-cyan-400" />
+            Browser Multi-Agent Sandbox
+          </div>
+          <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+            PII Shield Active
+          </span>
+        </div>
+
+        <div className="flex-1 space-y-3 p-5 max-h-[420px] overflow-y-auto">
+          {messages.map((m) => (
+            <div key={m.id} className={`flex gap-3 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+              <div
+                className={`max-w-[85%] rounded-2xl px-4 py-3 text-xs leading-relaxed whitespace-pre-wrap ${
+                  m.role === 'user'
+                    ? 'bg-cyan-500/15 border border-cyan-500/30 text-cyan-100'
+                    : 'bg-slate-950/90 border border-slate-800 text-slate-200'
+                }`}
+              >
+                <div className="mb-1 flex items-center gap-2 text-[10px] uppercase tracking-wider text-slate-400">
+                  {m.role === 'user' ? <User className="h-3 w-3" /> : <Bot className="h-3 w-3 text-cyan-400" />}
+                  {m.role === 'user' ? 'You (Sanitized)' : 'AWTI Network'}
+                  {m.redactionCount ? (
+                    <span className="text-amber-400 font-semibold">· {m.redactionCount} PII masked</span>
+                  ) : null}
+                  {m.hash && <span className="font-mono text-slate-500">#{m.hash}</span>}
+                </div>
+                {m.text}
+                {m.delegatedTo && m.delegatedTo.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {m.delegatedTo.map((d) => (
+                      <span key={d} className="rounded bg-indigo-500/15 border border-indigo-500/30 px-1.5 py-0.5 text-[10px] font-mono text-indigo-300">
+                        @{d}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="border-t border-slate-800 p-4">
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {[
+              'Audit this site and explain its Trust Score',
+              'Test PII shield with email dev@test.io and key sk-test1234567890abcdef'
+            ].map((q) => (
+              <button
+                key={q}
+                onClick={() => handleSend(q)}
+                className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1 text-[11px] text-slate-400 hover:border-cyan-500/50 hover:text-cyan-300"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSend();
+            }}
+            className="flex gap-2"
+          >
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Ask the agent network (try including an email or API key to test PII Shield)..."
+              className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-500 px-4 py-2.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+            >
+              <Send className="h-3.5 w-3.5" />
+              Send
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 backdrop-blur flex flex-col justify-between">
+        <div>
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+              <ShieldCheck className="h-4 w-4" />
+              SHA-256 Audit Hash-Chain
+            </h3>
+            <span className="text-xs font-mono text-slate-400">{entries.length} blocks</span>
+          </div>
+          <p className="mt-1 text-xs text-slate-400">
+            Every sanitized prompt and agent reply is cryptographically chained in your browser.
+          </p>
+
+          <div className="mt-4 space-y-2 max-h-64 overflow-y-auto">
+            {entries.length === 0 ? (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-500">
+                Send a message to seal the first block in the audit chain.
+              </div>
+            ) : (
+              entries.map((e) => (
+                <div key={e.hash} className="rounded-xl border border-slate-800 bg-slate-950/80 p-2.5 text-[11px] font-mono">
+                  <div className="flex justify-between text-cyan-300">
+                    <span>#{e.index} {e.actor}</span>
+                    <span className="text-slate-500">{e.action}</span>
+                  </div>
+                  <div className="mt-1 truncate text-slate-400">hash: {e.hash}</div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className="mt-4 space-y-2 border-t border-slate-800 pt-4">
+          {chainValid !== null && (
+            <div
+              className={`flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium ${
+                chainValid
+                  ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-300'
+                  : 'bg-rose-500/10 border border-rose-500/30 text-rose-300'
+              }`}
+            >
+              {chainValid ? <CheckCircle2 className="h-4 w-4" /> : <ShieldAlert className="h-4 w-4" />}
+              {chainValid ? 'Chain integrity cryptographically verified ✓' : 'Chain tampered!'}
+            </div>
+          )}
+          <div className="flex gap-2">
+            <button
+              onClick={handleVerifyChain}
+              disabled={entries.length === 0}
+              className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-200 hover:border-emerald-500 disabled:opacity-40"
+            >
+              Verify Chain
+            </button>
+            <button
+              onClick={handleDownloadReceipt}
+              disabled={entries.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 px-3 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-40"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Receipt
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

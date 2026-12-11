@@ -1,0 +1,73 @@
+{
+  "$schema": "https://cognizant-ai-labs.github.io/agentic-web/schemas/agent-manifest.v0.3.json",
+  "spec_version": "0.3",
+  "site": {
+    "name": "AgenticWeb Trust & Inspector (AWTI)",
+    "short_name": "AWTI",
+    "description": "Open Agentic Web Inspector, Spec Validator, Cryptographic Identity Verifier, and Client-Side PII Privacy Shield.",
+    "operator": "Open Agentic Trust Contributors",
+    "license": "MIT",
+    "homepage": "https://open-agentic-trust.pages.dev",
+    "repository": "https://github.com/open-agentic-trust/open-agentic-trust"
+  },
+  "runtime": {
+    "engine": "/runtime/engine.js",
+    "runner": "/runtime/runner.js",
+    "execution_mode": "browser-client-side",
+    "requires_server": false
+  },
+  "inference": {
+    "mode": "byok",
+    "recommended_router": "mozilla-otari",
+    "supported_providers": [
+      "mozilla-otari",
+      "openrouter",
+      "openai",
+      "groq",
+      "ollama-local"
+    ],
+    "default_model": "gpt-4o-mini",
+    "offline_fallback": true
+  },
+  "networks": [
+    {
+      "id": "awti-trust-network",
+      "name": "AWTI Trust & Audit Network",
+      "description": "A 4-agent browser-native network that audits Open Agentic Websites, verifies cryptographic identities, masks PII before external dispatch, and negotiates safely with peer agent sites.",
+      "front_agent": "spec_auditor",
+      "definition": "/networks/awti-trust.network.json",
+      "mcp": "/agent-mcp.json",
+      "sample_queries": [
+        "Audit this Open Agentic Website and explain any security or spec issues.",
+        "Verify the cryptographic identity and CORS posture of a peer agent site.",
+        "Test PII redaction on a message containing my email and API key before sending it to a peer agent.",
+        "Inspect the agent topology and peer links of this site."
+      ]
+    }
+  ],
+  "links": "/links.json",
+  "security": {
+    "allowed_peers": [
+      "*"
+    ],
+    "consent_required_for_external_dispatch": true,
+    "pii_shield_enabled": true,
+    "audit_hash_chain": "SHA-256",
+    "identity_algorithm": "ECDSA-P256-SHA256"
+  },
+  "trust_signature": {
+    "algorithm": "ECDSA-P256-SHA256",
+    "fingerprint": "79427554bf62ed17",
+    "publicKeyJwk": {
+      "key_ops": [
+        "verify"
+      ],
+      "ext": true,
+      "kty": "EC",
+      "x": "Vl6iLsLkqWFGy8knXtPKSwfLk0T-L0K9Mt0CaFy9SoQ",
+      "y": "j4E3lsCFrs9h1MrIjXRH8DySR6xBLJviGCNvZbRQShU",
+      "crv": "P-256"
+    },
+    "signature": "w/0WraXy7bUTa0lXZw7lsAqomPuN9bnmNIvhRou5SRsPFf3/QcWnU/nbxzuexG2W39bRZ6W5JmzrVpQkZVpYKg=="
+  }
+}
