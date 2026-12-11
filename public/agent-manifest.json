@@ -8,7 +8,7 @@
     "operator": "Open Agentic Trust Contributors",
     "license": "MIT",
     "homepage": "https://open-agentic-trust.pages.dev",
-    "repository": "https://github.com/open-agentic-trust/open-agentic-trust"
+    "repository": "https://github.com/jonnathanypg/open-agentic-trust"
   },
   "runtime": {
     "engine": "/runtime/engine.js",
@@ -57,17 +57,17 @@
   },
   "trust_signature": {
     "algorithm": "ECDSA-P256-SHA256",
-    "fingerprint": "79427554bf62ed17",
+    "fingerprint": "cc5c936fa452f9e3",
     "publicKeyJwk": {
       "key_ops": [
         "verify"
       ],
       "ext": true,
       "kty": "EC",
-      "x": "Vl6iLsLkqWFGy8knXtPKSwfLk0T-L0K9Mt0CaFy9SoQ",
-      "y": "j4E3lsCFrs9h1MrIjXRH8DySR6xBLJviGCNvZbRQShU",
+      "x": "clFAO2aDm4vRQRay0gnAyu62OBAqnWbT9_F_7x39SAs",
+      "y": "bxXr-sSIIue7WZ2oiTAcKnSf4qVS2MuBXyXlK9MVHHw",
       "crv": "P-256"
     },
-    "signature": "w/0WraXy7bUTa0lXZw7lsAqomPuN9bnmNIvhRou5SRsPFf3/QcWnU/nbxzuexG2W39bRZ6W5JmzrVpQkZVpYKg=="
+    "signature": "Ge7ZidevyW5SL7Gu/bThWGJoFeRdK4vTwsr5Wdc/CvobHgqSj+EvVdz0HaB/adAms2eUz8VJ8UapB/PKfhOTgA=="
   }
 }
