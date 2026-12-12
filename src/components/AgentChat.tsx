@@ -17,9 +17,10 @@ interface ChatMessage {
 interface AgentChatProps {
   llmConfig: LlmConfig;
   report: SiteAuditReport | null;
+  onOpenSettings: () => void;
 }
 
-export function AgentChat({ llmConfig, report }: AgentChatProps) {
+export function AgentChat({ llmConfig, report, onOpenSettings }: AgentChatProps) {
   const chainRef = useRef(new AuditChain());
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -84,24 +85,43 @@ export function AgentChat({ llmConfig, report }: AgentChatProps) {
       : 'No site scanned yet.';
 
     let reply = '';
-    try {
-      reply = await callLlmRouter(llmConfig, [
-        {
-          role: 'system',
-          content:
-            `You are the AWTI Open Agentic Web Browser Network (Spec Auditor, Trust Verifier, Privacy Guard, Peer Negotiator). ` +
-            `Delegated specialists: ${delegatedTo.join(', ')}. Keep answers concise and actionable.\n\n${auditSummary}`
-        },
-        { role: 'user', content: pii.masked }
-      ]);
-    } catch {
+    const isOffline =
+      llmConfig.provider === 'offline' || (!llmConfig.apiKey && llmConfig.provider !== 'ollama-local');
+
+    if (isOffline) {
       reply =
-        `[Deterministic Browser Runtime — ${llmConfig.provider === 'offline' ? 'Offline Mode' : 'Fallback'}]\n` +
-        `• Delegated to: ${delegatedTo.join(', ')}\n` +
+        `[No LLM Key Configured — Deterministic Privacy & Audit Check Only]\n` +
+        `• Routed to: ${delegatedTo.join(', ')}\n` +
         `• PII Shield: ${pii.hasPII ? `Redacted ${pii.redactions.length} sensitive item(s) locally before dispatch` : '0 PII detected'}\n` +
         (report
-          ? `• Current Site Audit: ${report.targetUrl} scored ${report.trustScore}/100 (${report.grade}) across ${report.checks.length} checks.`
-          : `• Tip: Scan a site in the Site Inspector tab, or add a Mozilla Otari / OpenAI key in LLM Settings for live LLM reasoning.`);
+          ? `• Active Audit Context: ${report.targetUrl} (${report.trustScore}/100, Grade ${report.grade})\n`
+          : '') +
+        `To receive live AI agent responses, click "LLM: Offline Mode" at the top right and add your Mozilla Otari, OpenAI, OpenRouter, or Groq API key.`;
+    } else {
+      try {
+        const history = messages
+          .filter((m) => m.id !== 'welcome')
+          .slice(-6)
+          .map((m) => ({
+            role: (m.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
+            content: m.text
+          }));
+
+        reply = await callLlmRouter(llmConfig, [
+          {
+            role: 'system',
+            content:
+              `You are the AWTI Open Agentic Web Browser Network (Spec Auditor, Trust Verifier, Privacy Guard, Peer Negotiator). ` +
+              `Active specialists for this turn: ${delegatedTo.join(', ')}. ` +
+              `Respond naturally, accurately, and concisely using the live audit context below.\n\n${auditSummary}`
+          },
+          ...history,
+          { role: 'user', content: pii.masked }
+        ]);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        reply = `⚠️ Live LLM request failed (${llmConfig.provider} / ${llmConfig.model}):\n${msg}\n\nCheck your API key, model ID, or provider endpoint in LLM Settings.`;
+      }
     }
 
     const agentEntry = await chainRef.current.append('spec_auditor', 'agent_reply', {
@@ -152,6 +172,20 @@ export function AgentChat({ llmConfig, report }: AgentChatProps) {
             PII Shield Active
           </span>
         </div>
+
+        {(llmConfig.provider === 'offline' || (!llmConfig.apiKey && llmConfig.provider !== 'ollama-local')) && (
+          <div className="mx-5 mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3.5 py-2.5 text-xs">
+            <span className="text-cyan-100">
+              Live AI reasoning is paused (no API key configured yet). Add a <strong>Mozilla Otari</strong>, OpenAI, or Groq key to chat with the 4-agent network.
+            </span>
+            <button
+              onClick={onOpenSettings}
+              className="rounded-lg bg-cyan-500 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
+            >
+              Configure LLM
+            </button>
+          </div>
+        )}
 
         {isExternalPeer && !peerConsentGranted && (
           <div className="mx-5 mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs">

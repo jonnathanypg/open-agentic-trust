@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -24,13 +24,14 @@ type TabId = 'inspector' | 'topology' | 'sandbox' | 'sdk';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('inspector');
-  const [targetUrl, setTargetUrl] = useState('./agent-manifest.json');
+  const [targetUrl, setTargetUrl] = useState('');
   const [scanning, setScanning] = useState(false);
   const [report, setReport] = useState<SiteAuditReport | null>(null);
   const [llmConfig, setLlmConfig] = useState<LlmConfig>(() => loadLlmConfig());
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const runScan = async (urlToScan: string) => {
+    if (!urlToScan.trim()) return;
     setScanning(true);
     try {
       const res = await scanAgenticSite(urlToScan);
@@ -39,10 +40,6 @@ export default function App() {
       setScanning(false);
     }
   };
-
-  useEffect(() => {
-    runScan('./agent-manifest.json');
-  }, []);
 
   const handleSaveLlm = (next: LlmConfig) => {
     setLlmConfig(next);
@@ -125,16 +122,28 @@ export default function App() {
               type="text"
               value={targetUrl}
               onChange={(e) => setTargetUrl(e.target.value)}
-              placeholder="https://example-agentic-site.com or ./agent-manifest.json"
+              placeholder="https://example-agentic-site.com"
               className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm font-mono text-slate-100 focus:border-cyan-500 focus:outline-none"
             />
             <button
               type="submit"
-              disabled={scanning}
+              disabled={scanning || !targetUrl.trim()}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-500 px-6 py-3 text-sm font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
             >
               <Radar className={`h-4 w-4 ${scanning ? 'animate-spin' : ''}`} />
               {scanning ? 'Scanning...' : 'Audit Site'}
+            </button>
+            <button
+              type="button"
+              disabled={scanning}
+              onClick={() => {
+                const selfUrl = `${window.location.origin}/agent-manifest.json`;
+                setTargetUrl(selfUrl);
+                runScan(selfUrl);
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-xs font-semibold text-slate-200 hover:border-cyan-500 hover:text-cyan-300 disabled:opacity-50"
+            >
+              Audit This Site
             </button>
           </form>
         </section>
@@ -263,7 +272,13 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'sandbox' && <AgentChat llmConfig={llmConfig} report={report} />}
+        {activeTab === 'sandbox' && (
+          <AgentChat
+            llmConfig={llmConfig}
+            report={report}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+        )}
 
         {activeTab === 'sdk' && <DeveloperSdkTab currentManifest={report?.manifest ?? null} />}
       </main>
