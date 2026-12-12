@@ -182,6 +182,12 @@ export default function App() {
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-slate-400">{check.detail}</p>
+                  {check.fix && (
+                    <div className="mt-2 rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-2.5 py-1.5 text-[11px] text-cyan-200/90">
+                      <span className="font-semibold text-cyan-400">How to fix: </span>
+                      {check.fix}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}

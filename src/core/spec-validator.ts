@@ -8,6 +8,7 @@ export interface AuditCheck {
   title: string;
   severity: CheckSeverity;
   detail: string;
+  fix?: string;
 }
 
 export interface AgentNode {
@@ -73,7 +74,8 @@ export async function validateAgenticBundle(params: {
       category: 'spec',
       title: 'agent-manifest.json reachable',
       severity: 'fail',
-      detail: 'Could not fetch a valid JSON agent-manifest.json at the target URL.'
+      detail: 'Could not fetch a valid JSON agent-manifest.json at the target URL.',
+      fix: 'Publish a valid /agent-manifest.json at your site root declaring networks[], runtime/llm_router, and CORS headers.'
     });
   } else {
     score += 15;
@@ -101,7 +103,8 @@ export async function validateAgenticBundle(params: {
         category: 'spec',
         title: 'Declared agent networks[]',
         severity: 'fail',
-        detail: 'Manifest is missing a non-empty networks[] array.'
+        detail: 'Manifest is missing a non-empty networks[] array.',
+        fix: 'Add at least one entry to networks[] with name, front_man (or front_agent), and hocon/definition pointing to your .network.json.'
       });
     }
 
@@ -123,7 +126,8 @@ export async function validateAgenticBundle(params: {
         category: 'spec',
         title: 'Browser runtime / LLM router declared',
         severity: 'warn',
-        detail: 'No explicit runtime or llm_router block found in agent-manifest.json.'
+        detail: 'No explicit runtime or llm_router block found in agent-manifest.json.',
+        fix: 'Add an "llm_router": { "byok_router": "https://api.otari.ai/api/v1" } or "runtime" block so visitors can run your network in-browser.'
       });
     }
   }
@@ -144,7 +148,8 @@ export async function validateAgenticBundle(params: {
       category: 'cors',
       title: 'Cross-origin CORS headers',
       severity: 'warn',
-      detail: 'No Access-Control-Allow-Origin header detected (peer browser runtimes may be blocked).'
+      detail: 'No Access-Control-Allow-Origin header detected (peer browser runtimes may be blocked).',
+      fix: 'Serve *.json and /runtime/* with "Access-Control-Allow-Origin: *" (e.g. via public/_headers on Cloudflare or vercel.json on Vercel).'
     });
   }
 
@@ -214,7 +219,8 @@ export async function validateAgenticBundle(params: {
         category: 'security',
         title: 'Static prompt-injection & exfiltration scan',
         severity: 'fail',
-        detail: `Flagged patterns: ${hits.join(', ')}`
+        detail: `Flagged patterns: ${hits.join(', ')}`,
+        fix: 'Remove instruction-override or secret-exfiltration strings from agent instructions and wrap untrusted tool outputs as data.'
       });
     }
   } else {
@@ -223,7 +229,8 @@ export async function validateAgenticBundle(params: {
       category: 'spec',
       title: 'Valid .network.json agent graph',
       severity: 'warn',
-      detail: 'Network definition could not be loaded or has no agents[] array.'
+      detail: 'Network definition could not be loaded or has no agents[] / tools[] array.',
+      fix: 'Ensure your manifest networks[0].hocon (or .definition) URL is publicly reachable via CORS and contains a valid agents[] or tools[] graph.'
     });
   }
 
@@ -253,7 +260,8 @@ export async function validateAgenticBundle(params: {
       category: 'spec',
       title: 'Peer discovery map (links.json / allowed_peers)',
       severity: 'warn',
-      detail: 'No links.json or allowed_peers map found.'
+      detail: 'No links.json or allowed_peers map found.',
+      fix: 'Publish a /links.json file or declare "allowed_peers": [...] in agent-manifest.json to enable safe peer discovery.'
     });
   }
 
@@ -277,7 +285,8 @@ export async function validateAgenticBundle(params: {
         category: 'identity',
         title: 'ECDSA P-256 cryptographic manifest signature',
         severity: 'fail',
-        detail: 'Manifest signature is invalid or manifest was tampered with.'
+        detail: 'Manifest signature is invalid or manifest was tampered with.',
+        fix: 'Re-sign your updated agent-manifest.json using the Developer SDK & Signer tab (ECDSA P-256).'
       });
     }
   } else if (params.manifest) {
@@ -287,7 +296,8 @@ export async function validateAgenticBundle(params: {
       category: 'identity',
       title: 'ECDSA P-256 cryptographic manifest signature',
       severity: 'warn',
-      detail: 'Manifest is unsigned. Sign with open-agentic-trust.js to reach A+ verified identity.'
+      detail: 'Manifest is unsigned. Sign with open-agentic-trust.js to reach A+ verified identity.',
+      fix: 'Open the "Developer SDK & Signer" tab to generate an ECDSA P-256 keypair and attach trust_signature to your agent-manifest.json.'
     });
   } else {
     checks.push({
@@ -295,7 +305,8 @@ export async function validateAgenticBundle(params: {
       category: 'identity',
       title: 'ECDSA P-256 cryptographic manifest signature',
       severity: 'fail',
-      detail: 'No manifest available to verify cryptographic identity.'
+      detail: 'No manifest available to verify cryptographic identity.',
+      fix: 'Publish /agent-manifest.json first, then sign it with open-agentic-trust.js.'
     });
   }
 
