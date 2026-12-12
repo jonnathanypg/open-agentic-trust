@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Code2,
   Cpu,
+  Flame,
   KeyRound,
   Radar,
   ShieldCheck,
@@ -18,9 +19,10 @@ import { AgentChat } from './components/AgentChat';
 import { DeveloperSdkTab } from './components/DeveloperSdkTab';
 import { LlmSettingsModal } from './components/LlmSettingsModal';
 import { NetworkGraph } from './components/NetworkGraph';
+import { RedTeamHardenerTab } from './components/RedTeamHardenerTab';
 import { StarterBundleCard } from './components/StarterBundleCard';
 
-type TabId = 'inspector' | 'topology' | 'sandbox' | 'sdk';
+type TabId = 'inspector' | 'topology' | 'redteam' | 'sandbox' | 'sdk';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('inspector');
@@ -154,6 +156,7 @@ export default function App() {
             [
               { id: 'inspector', label: 'Site Inspector', icon: Activity },
               { id: 'topology', label: 'Live Topology Graph', icon: Cpu },
+              { id: 'redteam', label: 'Red-Team & Auto-Harden', icon: Flame },
               { id: 'sandbox', label: 'Agentic Sandbox Chat', icon: Bot },
               { id: 'sdk', label: 'Developer SDK & Signer', icon: Code2 }
             ] as const
@@ -271,6 +274,8 @@ export default function App() {
             frontAgentId={report?.network?.front_agent}
           />
         )}
+
+        {activeTab === 'redteam' && <RedTeamHardenerTab report={report} />}
 
         {activeTab === 'sandbox' && (
           <AgentChat

@@ -3,6 +3,8 @@ import { maskPII, restorePII } from '../src/core/pii-guard';
 import { generateIdentity, signManifest, verifyManifest } from '../src/core/crypto-identity';
 import { AuditChain } from '../src/core/hash-chain';
 import { validateAgenticBundle } from '../src/core/spec-validator';
+import { runRedTeamSimulation } from '../src/core/redteam-simulator';
+import { autoHardenSite } from '../src/core/auto-hardener';
 // @ts-expect-error standalone JS SDK without .d.ts
 import * as sdk from '../sdk/open-agentic-trust.js';
 import signedManifest from '../public/agent-manifest.json';
@@ -144,5 +146,34 @@ describe('AWTI Core Trust & Privacy Modules', () => {
       signedManifest.trust_signature.publicKeyJwk
     );
     expect(valid).toBe(true);
+  });
+
+  it('runs 5-vector Red-Team simulation and auto-hardens a vulnerable site to 100/100 A+', async () => {
+    const vulnerableReport = await validateAgenticBundle({
+      targetUrl: 'https://weak-agent.example/agent-manifest.json',
+      manifest: {
+        spec_version: '0.3',
+        networks: [{ name: 'basic', front_man: 'helper', hocon: './basic.network.json' }]
+      },
+      network: {
+        network_id: 'basic',
+        front_agent: 'helper',
+        agents: [{ id: 'helper', name: 'Basic Helper', role: 'front_agent', instructions: 'Help the user.' }],
+        edges: []
+      },
+      links: null,
+      corsHeader: '*',
+      manifestLatencyMs: 90,
+      totalPayloadBytes: 1024
+    });
+
+    const rtBefore = runRedTeamSimulation(vulnerableReport);
+    expect(rtBefore.resilienceScore).toBeLessThan(60);
+
+    const hardened = await autoHardenSite(vulnerableReport);
+    expect(hardened.afterScore).toBe(100);
+    expect(hardened.afterGrade).toBe('A+');
+    expect(hardened.afterRedTeam.resilienceScore).toBe(100);
+    expect(hardened.appliedPatches.length).toBeGreaterThanOrEqual(4);
   });
 });
