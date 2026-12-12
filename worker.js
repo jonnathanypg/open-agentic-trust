@@ -14,7 +14,7 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization'
 };
 
-const MAX_TURNS_PER_IP_24H = 5;
+const MAX_TURNS_PER_IP_24H = 7;
 
 async function checkAndIncrementIpQuota(request) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';

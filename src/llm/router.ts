@@ -48,7 +48,7 @@ export const PROVIDER_PRESETS: Record<LlmProvider, { label: string; baseUrl: str
 
 const STORAGE_KEY = 'awti_llm_config_v1';
 const DEMO_TURNS_KEY = 'awti_demo_turns_used_v1';
-export const MAX_FREE_DEMO_TURNS = 5;
+export const MAX_FREE_DEMO_TURNS = 7;
 
 export function getDemoTurnsUsed(): number {
   try {
