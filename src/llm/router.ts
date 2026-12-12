@@ -96,7 +96,7 @@ export async function callDemoProxy(
 
 export function loadLlmConfig(): LlmConfig {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = sessionStorage.getItem(STORAGE_KEY) || localStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw) as LlmConfig;
   } catch {
     // ignore storage errors
@@ -111,7 +111,9 @@ export function loadLlmConfig(): LlmConfig {
 
 export function saveLlmConfig(config: LlmConfig): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    // Store in sessionStorage so API keys are automatically wiped when the tab closes
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    localStorage.removeItem(STORAGE_KEY);
   } catch {
     // ignore storage errors
   }

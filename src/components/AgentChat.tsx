@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Bot, CheckCircle2, Download, Lock, Send, ShieldAlert, ShieldCheck, User } from 'lucide-react';
 import { AuditChain, type AuditEntry } from '../core/hash-chain';
 import { maskPII } from '../core/pii-guard';
@@ -28,11 +28,18 @@ interface AgentChatProps {
 
 export function AgentChat({ llmConfig, report, onOpenSettings }: AgentChatProps) {
   const chainRef = useRef(new AuditChain());
-  const [messages, setMessages] = useState<ChatMessage[]>([
+  const [auditorMessages, setAuditorMessages] = useState<ChatMessage[]>([
     {
-      id: 'welcome',
+      id: 'welcome-auditor',
       role: 'agent',
-      text: 'Hello! I am the AWTI 4-Agent Browser Network (Spec Auditor, Trust Verifier, Privacy Guard, Peer Negotiator). Ask me to explain the scanned site, test PII redaction with an email/API key, or dispatch a safe peer check.'
+      text: 'AWTI Security Auditor ready. Ask me about the scanned site’s Trust Score, security findings, Red-Team vulnerabilities, or how to fix them.'
+    }
+  ]);
+  const [proxyMessages, setProxyMessages] = useState<ChatMessage[]>([
+    {
+      id: 'welcome-proxy',
+      role: 'agent',
+      text: 'Private Proxy Firewall ready. You are chatting locally with the audited site’s discovered agent persona — zero data is sent to the remote site and all PII is redacted before reaching the LLM.'
     }
   ]);
   const [input, setInput] = useState('');
@@ -45,6 +52,20 @@ export function AgentChat({ llmConfig, report, onOpenSettings }: AgentChatProps)
 
   const frontAgent = report?.network?.agents?.[0] ?? null;
   const canProxySite = Boolean(frontAgent);
+  const messages = chatMode === 'site-proxy' ? proxyMessages : auditorMessages;
+  const setMessages = chatMode === 'site-proxy' ? setProxyMessages : setAuditorMessages;
+
+  useEffect(() => {
+    setProxyMessages([
+      {
+        id: `welcome-proxy-${Date.now()}`,
+        role: 'agent',
+        text: frontAgent
+          ? `Private Proxy Firewall active for "${frontAgent.name}" (${report?.targetUrl}). Your messages stay isolated in this browser — zero data is sent to the remote site and all PII is redacted locally.`
+          : 'Audit an Open Agentic Website first to enable Private Proxy chat with its agent.'
+      }
+    ]);
+  }, [report?.targetUrl, frontAgent?.id]);
   const isExternalPeer = Boolean(
     report?.manifest &&
       report.targetUrl.startsWith('http') &&
@@ -99,7 +120,7 @@ export function AgentChat({ llmConfig, report, onOpenSettings }: AgentChatProps)
       llmConfig.provider === 'offline' || (!llmConfig.apiKey && llmConfig.provider !== 'ollama-local');
 
     const history = messages
-      .filter((m) => m.id !== 'welcome')
+      .filter((m) => !m.id.startsWith('welcome'))
       .slice(-6)
       .map((m) => ({
         role: (m.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',

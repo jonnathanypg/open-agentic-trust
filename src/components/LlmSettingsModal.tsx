@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { KeyRound, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { KeyRound, ShieldCheck, Trash2, X } from 'lucide-react';
 import { PROVIDER_PRESETS, type LlmConfig, type LlmProvider } from '../llm/router';
 
 interface LlmSettingsModalProps {
@@ -11,8 +11,20 @@ interface LlmSettingsModalProps {
 
 export function LlmSettingsModal({ open, config, onSave, onClose }: LlmSettingsModalProps) {
   const [draft, setDraft] = useState<LlmConfig>(config);
+  // Keep newKeyInput separate so the saved API key is NEVER rendered into the HTML DOM attribute
+  const [newKeyInput, setNewKeyInput] = useState('');
+
+  useEffect(() => {
+    if (open) {
+      setDraft(config);
+      setNewKeyInput('');
+    }
+  }, [open, config]);
 
   if (!open) return null;
+
+  const hasSavedKey = Boolean(draft.apiKey);
+  const maskedHint = hasSavedKey ? `••••${draft.apiKey.slice(-4)}` : '';
 
   const handleProviderChange = (provider: LlmProvider) => {
     const preset = PROVIDER_PRESETS[provider];
@@ -77,16 +89,40 @@ export function LlmSettingsModal({ open, config, onSave, onClose }: LlmSettingsM
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  API Key (stored only in your browser localStorage)
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-medium text-slate-300">
+                    API Key (session-only · never exposed in DOM)
+                  </label>
+                  {hasSavedKey && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraft({ ...draft, apiKey: '' });
+                        setNewKeyInput('');
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] text-rose-400 hover:text-rose-300"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Clear Saved Key
+                    </button>
+                  )}
+                </div>
                 <input
                   type="password"
-                  placeholder="otari_... or sk-..."
-                  value={draft.apiKey}
-                  onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
+                  autoComplete="off"
+                  placeholder={
+                    hasSavedKey
+                      ? `Saved in session (${maskedHint}) — paste new key to replace`
+                      : 'otari_... or sk-...'
+                  }
+                  value={newKeyInput}
+                  onChange={(e) => setNewKeyInput(e.target.value)}
                   className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100 focus:border-cyan-500 focus:outline-none"
                 />
+                <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-emerald-400/90">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                  Stored only in browser sessionStorage (auto-wiped when tab closes) and never rendered back into HTML.
+                </p>
               </div>
             </>
           )}
@@ -101,12 +137,14 @@ export function LlmSettingsModal({ open, config, onSave, onClose }: LlmSettingsM
           </button>
           <button
             onClick={() => {
-              onSave(draft);
+              const finalKey = newKeyInput.trim() ? newKeyInput.trim() : draft.apiKey;
+              onSave({ ...draft, apiKey: finalKey });
+              setNewKeyInput('');
               onClose();
             }}
             className="rounded-xl bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
           >
-            Save Local Config
+            Save Session Config
           </button>
         </div>
       </div>
