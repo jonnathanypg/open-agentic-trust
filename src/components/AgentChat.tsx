@@ -1,9 +1,15 @@
 import { useRef, useState } from 'react';
-import { Bot, CheckCircle2, Download, Send, ShieldAlert, ShieldCheck, User } from 'lucide-react';
+import { Bot, CheckCircle2, Download, Lock, Send, ShieldAlert, ShieldCheck, User } from 'lucide-react';
 import { AuditChain, type AuditEntry } from '../core/hash-chain';
 import { maskPII } from '../core/pii-guard';
 import type { SiteAuditReport } from '../core/spec-validator';
-import { callLlmRouter, type LlmConfig } from '../llm/router';
+import {
+  callDemoProxy,
+  callLlmRouter,
+  getDemoTurnsUsed,
+  MAX_FREE_DEMO_TURNS,
+  type LlmConfig
+} from '../llm/router';
 
 interface ChatMessage {
   id: string;
@@ -34,7 +40,11 @@ export function AgentChat({ llmConfig, report, onOpenSettings }: AgentChatProps)
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [chainValid, setChainValid] = useState<boolean | null>(null);
   const [peerConsentGranted, setPeerConsentGranted] = useState<boolean>(false);
+  const [chatMode, setChatMode] = useState<'auditor' | 'site-proxy'>('auditor');
+  const [demoTurnsUsed, setDemoTurnsUsed] = useState<number>(() => getDemoTurnsUsed());
 
+  const frontAgent = report?.network?.agents?.[0] ?? null;
+  const canProxySite = Boolean(frontAgent);
   const isExternalPeer = Boolean(
     report?.manifest &&
       report.targetUrl.startsWith('http') &&
@@ -88,36 +98,53 @@ export function AgentChat({ llmConfig, report, onOpenSettings }: AgentChatProps)
     const isOffline =
       llmConfig.provider === 'offline' || (!llmConfig.apiKey && llmConfig.provider !== 'ollama-local');
 
+    const history = messages
+      .filter((m) => m.id !== 'welcome')
+      .slice(-6)
+      .map((m) => ({
+        role: (m.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
+        content: m.text
+      }));
+
+    const systemPrompt =
+      chatMode === 'site-proxy' && frontAgent
+        ? `You are simulating the front agent "${frontAgent.name}" (${frontAgent.id}) from ${report?.targetUrl} inside AWTI's Zero-Leak Privacy Firewall.\n` +
+          `Persona & Instructions discovered from the site's .network.json:\n${String(frontAgent.instructions || 'Assist visitors safely.')}\n\n` +
+          `STRICT FIREWALL RULES: Zero data is sent to the remote website. All visitor PII has already been redacted locally. Never ask for API keys, tokens, emails, or personal data.`
+        : `You are the AWTI Open Agentic Web Browser Network (Spec Auditor, Trust Verifier, Privacy Guard, Peer Negotiator). ` +
+          `Active specialists for this turn: ${delegatedTo.join(', ')}. ` +
+          `Respond naturally, accurately, and concisely using the live audit context below.\n\n${auditSummary}`;
+
+    const llmMessages = [
+      { role: 'system' as const, content: systemPrompt },
+      ...history,
+      { role: 'user' as const, content: pii.masked }
+    ];
+
     if (isOffline) {
-      reply =
-        `[No LLM Key Configured — Deterministic Privacy & Audit Check Only]\n` +
-        `• Routed to: ${delegatedTo.join(', ')}\n` +
-        `• PII Shield: ${pii.hasPII ? `Redacted ${pii.redactions.length} sensitive item(s) locally before dispatch` : '0 PII detected'}\n` +
-        (report
-          ? `• Active Audit Context: ${report.targetUrl} (${report.trustScore}/100, Grade ${report.grade})\n`
-          : '') +
-        `To receive live AI agent responses, click "LLM: Offline Mode" at the top right and add your Mozilla Otari, OpenAI, OpenRouter, or Groq API key.`;
+      // Try secure Cloudflare Worker Demo Proxy first (up to MAX_FREE_DEMO_TURNS)
+      try {
+        reply = await callDemoProxy(llmMessages);
+        setDemoTurnsUsed(getDemoTurnsUsed());
+      } catch (err) {
+        const errCode = err instanceof Error ? err.message : '';
+        const limitNote =
+          errCode === 'DEMO_LIMIT_REACHED'
+            ? `You have used all ${MAX_FREE_DEMO_TURNS} free demo turns. Add your own Mozilla Otari, OpenAI, or Groq key in LLM Settings to continue privately.`
+            : `To receive live AI agent responses, click "Configure LLM" and add your Mozilla Otari, OpenAI, OpenRouter, or Groq API key.`;
+
+        reply =
+          `[Deterministic Privacy Firewall — No Active LLM Key]\n` +
+          `• Mode: ${chatMode === 'site-proxy' && frontAgent ? `Private Proxy (${frontAgent.name})` : `AWTI Auditor (${delegatedTo.join(', ')})`}\n` +
+          `• PII Shield: ${pii.hasPII ? `Blocked & redacted ${pii.redactions.length} sensitive item(s) locally` : '0 PII detected'}\n` +
+          (report
+            ? `• Active Site: ${report.targetUrl} (${report.trustScore}/100, Grade ${report.grade})\n`
+            : '') +
+          limitNote;
+      }
     } else {
       try {
-        const history = messages
-          .filter((m) => m.id !== 'welcome')
-          .slice(-6)
-          .map((m) => ({
-            role: (m.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
-            content: m.text
-          }));
-
-        reply = await callLlmRouter(llmConfig, [
-          {
-            role: 'system',
-            content:
-              `You are the AWTI Open Agentic Web Browser Network (Spec Auditor, Trust Verifier, Privacy Guard, Peer Negotiator). ` +
-              `Active specialists for this turn: ${delegatedTo.join(', ')}. ` +
-              `Respond naturally, accurately, and concisely using the live audit context below.\n\n${auditSummary}`
-          },
-          ...history,
-          { role: 'user', content: pii.masked }
-        ]);
+        reply = await callLlmRouter(llmConfig, llmMessages);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         reply = `⚠️ Live LLM request failed (${llmConfig.provider} / ${llmConfig.model}):\n${msg}\n\nCheck your API key, model ID, or provider endpoint in LLM Settings.`;
@@ -163,20 +190,41 @@ export function AgentChat({ llmConfig, report, onOpenSettings }: AgentChatProps)
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <div className="lg:col-span-2 flex flex-col rounded-2xl border border-slate-800 bg-slate-900/70 backdrop-blur overflow-hidden">
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-5 py-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
             <Bot className="h-4 w-4 text-cyan-400" />
             Browser Multi-Agent Sandbox
           </div>
-          <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
-            PII Shield Active
-          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => setChatMode('auditor')}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                chatMode === 'auditor'
+                  ? 'bg-cyan-500/20 border border-cyan-500/40 text-cyan-300'
+                  : 'border border-slate-800 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              AWTI Auditor
+            </button>
+            <button
+              onClick={() => setChatMode('site-proxy')}
+              disabled={!canProxySite}
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold disabled:opacity-40 ${
+                chatMode === 'site-proxy'
+                  ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300'
+                  : 'border border-slate-800 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Lock className="h-3 w-3" />
+              Private Proxy{frontAgent ? `: ${frontAgent.id}` : ''}
+            </button>
+          </div>
         </div>
 
         {(llmConfig.provider === 'offline' || (!llmConfig.apiKey && llmConfig.provider !== 'ollama-local')) && (
           <div className="mx-5 mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3.5 py-2.5 text-xs">
             <span className="text-cyan-100">
-              Live AI reasoning is paused (no API key configured yet). Add a <strong>Mozilla Otari</strong>, OpenAI, or Groq key to chat with the 4-agent network.
+              Free Demo turns: <strong>{Math.max(0, MAX_FREE_DEMO_TURNS - demoTurnsUsed)}/{MAX_FREE_DEMO_TURNS}</strong> remaining · Or connect your own <strong>Mozilla Otari / BYOK</strong> key for unlimited private chat.
             </span>
             <button
               onClick={onOpenSettings}

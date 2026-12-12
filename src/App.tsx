@@ -135,18 +135,6 @@ export default function App() {
               <Radar className={`h-4 w-4 ${scanning ? 'animate-spin' : ''}`} />
               {scanning ? 'Scanning...' : 'Audit Site'}
             </button>
-            <button
-              type="button"
-              disabled={scanning}
-              onClick={() => {
-                const selfUrl = `${window.location.origin}/agent-manifest.json`;
-                setTargetUrl(selfUrl);
-                runScan(selfUrl);
-              }}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-xs font-semibold text-slate-200 hover:border-cyan-500 hover:text-cyan-300 disabled:opacity-50"
-            >
-              Audit This Site
-            </button>
           </form>
         </section>
 

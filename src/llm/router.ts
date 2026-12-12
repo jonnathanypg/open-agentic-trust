@@ -47,6 +47,52 @@ export const PROVIDER_PRESETS: Record<LlmProvider, { label: string; baseUrl: str
 };
 
 const STORAGE_KEY = 'awti_llm_config_v1';
+const DEMO_TURNS_KEY = 'awti_demo_turns_used_v1';
+export const MAX_FREE_DEMO_TURNS = 5;
+
+export function getDemoTurnsUsed(): number {
+  try {
+    return Number(localStorage.getItem(DEMO_TURNS_KEY) || '0');
+  } catch {
+    return 0;
+  }
+}
+
+export function incrementDemoTurnsUsed(): number {
+  const next = getDemoTurnsUsed() + 1;
+  try {
+    localStorage.setItem(DEMO_TURNS_KEY, String(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+export async function callDemoProxy(
+  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>
+): Promise<string> {
+  if (getDemoTurnsUsed() >= MAX_FREE_DEMO_TURNS) {
+    throw new Error('DEMO_LIMIT_REACHED');
+  }
+
+  const res = await fetch('/api/demo-chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages })
+  });
+
+  if (!res.ok) {
+    throw new Error(`DEMO_UNAVAILABLE_${res.status}`);
+  }
+
+  const data = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const content = data.choices?.[0]?.message?.content?.trim();
+  if (!content) throw new Error('DEMO_EMPTY_RESPONSE');
+  incrementDemoTurnsUsed();
+  return content;
+}
 
 export function loadLlmConfig(): LlmConfig {
   try {
