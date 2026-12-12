@@ -81,6 +81,9 @@ export async function callDemoProxy(
     body: JSON.stringify({ messages })
   });
 
+  if (res.status === 429) {
+    throw new Error('DEMO_LIMIT_REACHED');
+  }
   if (!res.ok) {
     throw new Error(`DEMO_UNAVAILABLE_${res.status}`);
   }
