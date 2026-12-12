@@ -23,18 +23,22 @@ export async function scanAgenticSite(targetInput: string): Promise<SiteAuditRep
     const res = await fetch(manifestUrl, { mode: 'cors' });
     corsHeader = res.headers.get('access-control-allow-origin');
     if (res.ok) {
+      // If a cross-origin CORS fetch succeeded in the browser, CORS is allowed even if
+      // Access-Control-Allow-Origin is not exposed via Access-Control-Expose-Headers.
+      if (!corsHeader) corsHeader = 'allowed (verified via browser CORS fetch)';
       manifest = (await res.json()) as Record<string, unknown>;
     }
   } catch {
     manifest = null;
   }
 
-  // Fetch primary network definition if declared
+  // Fetch primary network definition if declared (supports both `hocon` and `definition`)
   if (manifest && Array.isArray(manifest.networks) && manifest.networks.length > 0) {
-    const first = manifest.networks[0] as { definition?: string };
-    if (first?.definition) {
+    const first = manifest.networks[0] as { hocon?: string; definition?: string };
+    const netPath = first?.hocon || first?.definition;
+    if (netPath) {
       try {
-        const netUrl = new URL(first.definition, baseUrl).toString();
+        const netUrl = new URL(netPath, baseUrl).toString();
         const netRes = await fetch(netUrl, { mode: 'cors' });
         if (netRes.ok) {
           network = (await netRes.json()) as Record<string, unknown>;

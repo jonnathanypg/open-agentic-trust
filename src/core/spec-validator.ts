@@ -105,22 +105,25 @@ export async function validateAgenticBundle(params: {
       });
     }
 
-    if (params.manifest.runtime && typeof params.manifest.runtime === 'object') {
+    if (
+      (params.manifest.runtime && typeof params.manifest.runtime === 'object') ||
+      (params.manifest.llm_router && typeof params.manifest.llm_router === 'object')
+    ) {
       score += 10;
       checks.push({
         id: 'manifest-runtime',
         category: 'spec',
-        title: 'Browser runtime declared',
+        title: 'Browser runtime / LLM router declared',
         severity: 'pass',
-        detail: 'Client-side browser runtime metadata is present.'
+        detail: 'Client-side browser runtime or BYOK llm_router metadata is present.'
       });
     } else {
       checks.push({
         id: 'manifest-runtime',
         category: 'spec',
-        title: 'Browser runtime declared',
+        title: 'Browser runtime / LLM router declared',
         severity: 'warn',
-        detail: 'No explicit runtime block found in agent-manifest.json.'
+        detail: 'No explicit runtime or llm_router block found in agent-manifest.json.'
       });
     }
   }
@@ -146,10 +149,38 @@ export async function validateAgenticBundle(params: {
   }
 
   // 3. Network graph & static security audit (30 pts)
+  // Supports both AWTI `agents[]` and official Neuro SAN `tools[]` formats
   let parsedNetwork: SiteAuditReport['network'] = null;
-  if (params.network && Array.isArray(params.network.agents)) {
-    const agents = params.network.agents as AgentNode[];
-    const edges = Array.isArray(params.network.edges) ? (params.network.edges as AgentEdge[]) : [];
+  if (params.network && (Array.isArray(params.network.agents) || Array.isArray(params.network.tools))) {
+    let agents: AgentNode[] = [];
+    let edges: AgentEdge[] = [];
+
+    if (Array.isArray(params.network.agents)) {
+      agents = params.network.agents as AgentNode[];
+      edges = Array.isArray(params.network.edges) ? (params.network.edges as AgentEdge[]) : [];
+    } else if (Array.isArray(params.network.tools)) {
+      const rawTools = params.network.tools as Array<{
+        name?: string;
+        instructions?: string;
+        tools?: string[];
+        function?: { description?: string };
+      }>;
+      agents = rawTools.map((t, idx) => ({
+        id: t.name || `agent_${idx}`,
+        name: t.name || `Agent ${idx + 1}`,
+        role: idx === 0 ? 'front_agent' : 'specialist',
+        instructions: t.instructions || t.function?.description,
+        tools: Array.isArray(t.tools) ? t.tools : []
+      }));
+      for (const a of agents) {
+        for (const child of a.tools ?? []) {
+          if (agents.some((target) => target.id === child)) {
+            edges.push({ from: a.id, to: child, relation: 'delegates_to' });
+          }
+        }
+      }
+    }
+
     parsedNetwork = {
       network_id: typeof params.network.network_id === 'string' ? params.network.network_id : 'default',
       front_agent: typeof params.network.front_agent === 'string' ? params.network.front_agent : agents[0]?.id,
@@ -197,14 +228,22 @@ export async function validateAgenticBundle(params: {
   }
 
   // 4. Cryptographic Identity & Peer Links (20 pts)
-  const peers: PeerLink[] =
+  let peers: PeerLink[] =
     params.links && Array.isArray(params.links.peers) ? (params.links.peers as PeerLink[]) : [];
+  if (peers.length === 0 && Array.isArray(params.manifest?.allowed_peers)) {
+    peers = (params.manifest.allowed_peers as string[]).map((u, i) => ({
+      id: `peer-${i + 1}`,
+      name: u.replace(/^https?:\/\//, ''),
+      url: u,
+      category: 'allowed_peer'
+    }));
+  }
   if (peers.length > 0) {
     score += 10;
     checks.push({
       id: 'peer-links',
       category: 'spec',
-      title: 'Peer discovery map (links.json)',
+      title: 'Peer discovery map (links.json / allowed_peers)',
       severity: 'pass',
       detail: `Discovered ${peers.length} linked peer agentic site(s).`
     });
@@ -212,9 +251,9 @@ export async function validateAgenticBundle(params: {
     checks.push({
       id: 'peer-links',
       category: 'spec',
-      title: 'Peer discovery map (links.json)',
+      title: 'Peer discovery map (links.json / allowed_peers)',
       severity: 'warn',
-      detail: 'No links.json peer map found.'
+      detail: 'No links.json or allowed_peers map found.'
     });
   }
 
@@ -241,7 +280,7 @@ export async function validateAgenticBundle(params: {
         detail: 'Manifest signature is invalid or manifest was tampered with.'
       });
     }
-  } else {
+  } else if (params.manifest) {
     score += 5; // Partial credit for valid unsigned MVP manifest
     checks.push({
       id: 'crypto-identity',
@@ -249,6 +288,14 @@ export async function validateAgenticBundle(params: {
       title: 'ECDSA P-256 cryptographic manifest signature',
       severity: 'warn',
       detail: 'Manifest is unsigned. Sign with open-agentic-trust.js to reach A+ verified identity.'
+    });
+  } else {
+    checks.push({
+      id: 'crypto-identity',
+      category: 'identity',
+      title: 'ECDSA P-256 cryptographic manifest signature',
+      severity: 'fail',
+      detail: 'No manifest available to verify cryptographic identity.'
     });
   }
 

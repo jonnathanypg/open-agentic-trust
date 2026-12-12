@@ -10,7 +10,7 @@ export interface LlmConfig {
 export const PROVIDER_PRESETS: Record<LlmProvider, { label: string; baseUrl: string; defaultModel: string; note: string }> = {
   'mozilla-otari': {
     label: 'Mozilla Otari (Recommended)',
-    baseUrl: 'https://api.otari.mozilla.ai/v1',
+    baseUrl: 'https://api.otari.ai/api/v1',
     defaultModel: 'gpt-4o-mini',
     note: 'Open-source LLM router by Mozilla.ai (OpenAI-compatible endpoint).'
   },
