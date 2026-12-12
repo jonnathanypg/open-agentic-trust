@@ -39,10 +39,10 @@ export const PROVIDER_PRESETS: Record<LlmProvider, { label: string; baseUrl: str
     note: '100% local inference without cloud keys.'
   },
   offline: {
-    label: 'Deterministic Offline Mode (No Key)',
-    baseUrl: '',
-    defaultModel: 'deterministic-browser-runtime',
-    note: 'Runs all spec auditing, PII redaction, and hash-chain verification without any LLM key.'
+    label: 'AWTI Free Demo (gpt-5-nano · 7 turns/24h)',
+    baseUrl: '/api/demo-chat',
+    defaultModel: 'gpt-5-nano',
+    note: 'Uses AWTI built-in gpt-5-nano demo proxy (7 free turns/24h per IP, no key needed). Switch to Mozilla Otari / OpenAI / Groq for unlimited BYOK.'
   }
 };
 

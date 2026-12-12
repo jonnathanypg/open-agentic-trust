@@ -81,7 +81,7 @@ export default function App() {
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-500"
             >
               <KeyRound className="h-3.5 w-3.5 text-cyan-400" />
-              {llmConfig.provider === 'offline' ? 'LLM: Offline Mode' : `LLM: ${llmConfig.provider}`}
+              {llmConfig.provider === 'offline' ? 'LLM: Free Demo (gpt-5-nano)' : `LLM: ${llmConfig.provider}`}
             </button>
           </div>
         </div>
