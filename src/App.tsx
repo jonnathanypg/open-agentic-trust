@@ -229,7 +229,12 @@ export default function App() {
             </div>
 
             {/* Starter Generator for 0% traditional sites */}
-            {!report.manifest && <StarterBundleCard targetUrl={report.targetUrl} />}
+            {!report.manifest && (
+              <StarterBundleCard
+                targetUrl={report.targetUrl}
+                onOpenAgentifier={() => setActiveTab('sdk')}
+              />
+            )}
 
             {/* Detailed Audit Checks */}
             <section className="grid gap-4 md:grid-cols-2">
@@ -281,7 +286,17 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'sdk' && <DeveloperSdkTab currentManifest={report?.manifest ?? null} />}
+        {activeTab === 'sdk' && (
+          <DeveloperSdkTab
+            currentManifest={report?.manifest ?? null}
+            auditedUrl={report?.targetUrl || targetUrl}
+            onReaudit={(url) => {
+              setTargetUrl(url);
+              setActiveTab('inspector');
+              runScan(url);
+            }}
+          />
+        )}
       </main>
 
       <footer className="border-t border-slate-800/80 py-5 text-center text-xs text-slate-500">

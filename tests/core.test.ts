@@ -5,6 +5,7 @@ import { AuditChain } from '../src/core/hash-chain';
 import { validateAgenticBundle } from '../src/core/spec-validator';
 import { runRedTeamSimulation } from '../src/core/redteam-simulator';
 import { autoHardenSite } from '../src/core/auto-hardener';
+import { buildSignedAgenticBundle, extractSiteMetadataFromHtml } from '../src/core/site-agentifier';
 // @ts-expect-error standalone JS SDK without .d.ts
 import * as sdk from '../sdk/open-agentic-trust.js';
 import signedManifest from '../public/agent-manifest.json';
@@ -175,5 +176,49 @@ describe('AWTI Core Trust & Privacy Modules', () => {
     expect(hardened.afterGrade).toBe('A+');
     expect(hardened.afterRedTeam.resilienceScore).toBe(100);
     expect(hardened.appliedPatches.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('crawls HTML metadata and generates a 100/100 A+ ECDSA-signed agentic bundle + llms.txt', async () => {
+    const sampleHtml = `
+      <html>
+        <head>
+          <title>Acme Cloud Robotics</title>
+          <meta name="description" content="Autonomous warehouse robotics and fleet orchestration." />
+        </head>
+        <body>
+          <h1>Warehouse Automation</h1>
+          <h2>Safety & Fleet Telemetry</h2>
+          <a href="/products">Products</a>
+          <a href="/pricing">Pricing</a>
+          <a href="/privacy">Privacy Policy</a>
+          <a href="/terms">Terms of Service</a>
+        </body>
+      </html>
+    `;
+
+    const meta = extractSiteMetadataFromHtml('https://acme-robotics.example', sampleHtml);
+    expect(meta.title).toBe('Acme Cloud Robotics');
+    expect(meta.publicRoutes).toContain('https://acme-robotics.example/products');
+    expect(meta.legalRoutes).toContain('https://acme-robotics.example/privacy');
+
+    const bundle = await buildSignedAgenticBundle(meta);
+    expect(bundle.files['llms.txt']).toContain('https://acme-robotics.example/privacy');
+    expect(bundle.files['agent-mcp.json']).toContain('mcp.get_public_routes');
+
+    const manifest = JSON.parse(bundle.files['agent-manifest.json']);
+    const network = JSON.parse(bundle.files['networks/site.network.json']);
+
+    const audit = await validateAgenticBundle({
+      targetUrl: 'https://acme-robotics.example/agent-manifest.json',
+      manifest,
+      network,
+      links: null,
+      corsHeader: '*',
+      manifestLatencyMs: 65,
+      totalPayloadBytes: 3000
+    });
+    expect(audit.trustScore).toBe(100);
+    expect(audit.grade).toBe('A+');
+    expect(runRedTeamSimulation(audit).resilienceScore).toBe(100);
   });
 });
