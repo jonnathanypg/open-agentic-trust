@@ -97,8 +97,10 @@ export function LlmSettingsModal({ open, config, onSave, onClose }: LlmSettingsM
                     <button
                       type="button"
                       onClick={() => {
-                        setDraft({ ...draft, apiKey: '' });
+                        const cleared = { ...draft, apiKey: '' };
+                        setDraft(cleared);
                         setNewKeyInput('');
+                        onSave(cleared);
                       }}
                       className="inline-flex items-center gap-1 text-[11px] text-rose-400 hover:text-rose-300"
                     >

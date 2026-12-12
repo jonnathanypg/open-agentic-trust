@@ -14,7 +14,13 @@ import {
 } from 'lucide-react';
 import { scanAgenticSite } from './core/site-scanner';
 import type { SiteAuditReport } from './core/spec-validator';
-import { loadLlmConfig, saveLlmConfig, type LlmConfig } from './llm/router';
+import {
+  getDemoTurnsUsed,
+  loadLlmConfig,
+  MAX_FREE_DEMO_TURNS,
+  saveLlmConfig,
+  type LlmConfig
+} from './llm/router';
 import { AgentChat } from './components/AgentChat';
 import { DeveloperSdkTab } from './components/DeveloperSdkTab';
 import { LlmSettingsModal } from './components/LlmSettingsModal';
@@ -81,7 +87,9 @@ export default function App() {
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-500"
             >
               <KeyRound className="h-3.5 w-3.5 text-cyan-400" />
-              {llmConfig.provider === 'offline' ? 'LLM: Free Demo (gpt-5-nano)' : `LLM: ${llmConfig.provider}`}
+              {llmConfig.provider === 'offline'
+                ? `Free Demo (${Math.max(0, MAX_FREE_DEMO_TURNS - getDemoTurnsUsed())}/${MAX_FREE_DEMO_TURNS} today)`
+                : `LLM: ${llmConfig.provider}`}
             </button>
           </div>
         </div>

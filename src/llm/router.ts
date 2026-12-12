@@ -39,10 +39,10 @@ export const PROVIDER_PRESETS: Record<LlmProvider, { label: string; baseUrl: str
     note: '100% local inference without cloud keys.'
   },
   offline: {
-    label: 'AWTI Free Demo (gpt-5-nano · 7 turns/24h)',
+    label: 'AWTI Free Demo (7 free turns/day)',
     baseUrl: '/api/demo-chat',
-    defaultModel: 'gpt-5-nano',
-    note: 'Uses AWTI built-in gpt-5-nano demo proxy (7 free turns/24h per IP, no key needed). Switch to Mozilla Otari / OpenAI / Groq for unlimited BYOK.'
+    defaultModel: 'demo-default',
+    note: 'Includes 7 free demo turns per day (no API key required). Switch to Mozilla Otari, OpenAI, OpenRouter, or Groq for unlimited BYOK.'
   }
 };
 
@@ -99,7 +99,9 @@ export async function callDemoProxy(
 
 export function loadLlmConfig(): LlmConfig {
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY) || localStorage.getItem(STORAGE_KEY);
+    // Always purge any legacy localStorage key so keys never persist across browser restarts
+    localStorage.removeItem(STORAGE_KEY);
+    const raw = sessionStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw) as LlmConfig;
   } catch {
     // ignore storage errors
