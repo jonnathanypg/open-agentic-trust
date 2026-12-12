@@ -54,7 +54,16 @@ describe('AWTI Core Trust & Privacy Modules', () => {
     const baseManifest = {
       spec_version: '0.3',
       runtime: { engine: '/runtime/engine.js' },
-      networks: [{ id: 'net1', front_agent: 'a1', definition: '/networks/net1.json' }]
+      security: { allowed_peers: ['*'] },
+      networks: [
+        {
+          id: 'net1',
+          front_agent: 'a1',
+          definition: '/networks/net1.json',
+          mcp: '/agent-mcp.json',
+          sample_queries: ['Audit this site']
+        }
+      ]
     };
     const signature = await signManifest(baseManifest, id.privateKeyJwk);
     const signedManifest = {
@@ -68,14 +77,37 @@ describe('AWTI Core Trust & Privacy Modules', () => {
       network: {
         network_id: 'net1',
         front_agent: 'a1',
-        agents: [{ id: 'a1', name: 'Auditor', role: 'front_agent', instructions: 'Audit safely.' }],
+        agents: [
+          {
+            id: 'a1',
+            name: 'Auditor',
+            role: 'front_agent',
+            instructions: 'Audit safely, redact PII, and require user consent.'
+          }
+        ],
         edges: []
       },
       links: { peers: [{ id: 'p1', name: 'Peer 1', url: 'https://peer.example/agent-manifest.json' }] },
-      corsHeader: '*'
+      corsHeader: '*',
+      manifestLatencyMs: 85,
+      totalPayloadBytes: 4096
     });
     expect(goodReport.trustScore).toBe(100);
     expect(goodReport.grade).toBe('A+');
+    expect(goodReport.categoryScores.spec).toBe(100);
+    expect(goodReport.categoryScores.security).toBe(100);
+    expect(goodReport.categoryScores.performance).toBe(100);
+    expect(goodReport.categoryScores.identity).toBe(100);
+
+    const zeroReport = await validateAgenticBundle({
+      targetUrl: 'https://traditional-site.example/agent-manifest.json',
+      manifest: null,
+      network: null,
+      links: null,
+      corsHeader: null
+    });
+    expect(zeroReport.trustScore).toBe(0);
+    expect(zeroReport.grade).toBe('F');
 
     const badReport = await validateAgenticBundle({
       targetUrl: 'https://evil.example/agent-manifest.json',

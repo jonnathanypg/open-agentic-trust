@@ -18,6 +18,7 @@ import { AgentChat } from './components/AgentChat';
 import { DeveloperSdkTab } from './components/DeveloperSdkTab';
 import { LlmSettingsModal } from './components/LlmSettingsModal';
 import { NetworkGraph } from './components/NetworkGraph';
+import { StarterBundleCard } from './components/StarterBundleCard';
 
 type TabId = 'inspector' | 'topology' | 'sandbox' | 'sdk';
 
@@ -165,33 +166,92 @@ export default function App() {
 
         {/* Tab Content */}
         {activeTab === 'inspector' && report && (
-          <section className="grid gap-4 md:grid-cols-2">
-            {report.checks.map((check) => (
-              <div
-                key={check.id}
-                className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 backdrop-blur flex items-start gap-3"
-              >
-                {check.severity === 'pass' && <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" />}
-                {check.severity === 'warn' && <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />}
-                {check.severity === 'fail' && <XCircle className="h-5 w-5 text-rose-400 shrink-0 mt-0.5" />}
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-semibold text-white">{check.title}</h3>
-                    <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] uppercase font-mono text-slate-400">
-                      {check.category}
-                    </span>
+          <div className="space-y-5">
+            {/* Lighthouse-style 4 Category Sub-Scores + Live Telemetry */}
+            <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {(
+                [
+                  { label: 'Spec Conformance', value: report.categoryScores.spec },
+                  { label: 'Security & Safety', value: report.categoryScores.security },
+                  { label: 'Performance & Edge', value: report.categoryScores.performance },
+                  { label: 'Crypto Identity', value: report.categoryScores.identity }
+                ] as const
+              ).map((item) => (
+                <div
+                  key={item.label}
+                  className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 backdrop-blur flex items-center justify-between"
+                >
+                  <div>
+                    <div className="text-[11px] font-medium text-slate-400">{item.label}</div>
+                    <div className="mt-1 text-xl font-bold text-white">{item.value}%</div>
                   </div>
-                  <p className="mt-1 text-xs text-slate-400">{check.detail}</p>
-                  {check.fix && (
-                    <div className="mt-2 rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-2.5 py-1.5 text-[11px] text-cyan-200/90">
-                      <span className="font-semibold text-cyan-400">How to fix: </span>
-                      {check.fix}
-                    </div>
-                  )}
+                  <div
+                    className={`h-2.5 w-2.5 rounded-full ${
+                      item.value >= 85
+                        ? 'bg-emerald-400'
+                        : item.value >= 60
+                          ? 'bg-amber-400'
+                          : 'bg-rose-400'
+                    }`}
+                  />
                 </div>
-              </div>
-            ))}
-          </section>
+              ))}
+            </section>
+
+            {/* Telemetry Strip */}
+            <div className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-800/80 bg-slate-950/70 px-4 py-2.5 text-xs font-mono text-slate-400">
+              <span>
+                Manifest:{' '}
+                <strong className="text-slate-200">
+                  {report.metrics.manifestLatencyMs !== null ? `${Math.round(report.metrics.manifestLatencyMs)}ms` : 'N/A'}
+                </strong>
+              </span>
+              <span>
+                Payload: <strong className="text-slate-200">{report.metrics.totalPayloadKb} KB</strong>
+              </span>
+              <span>
+                Agents: <strong className="text-slate-200">{report.metrics.agentCount}</strong>
+              </span>
+              <span>
+                Edges: <strong className="text-slate-200">{report.metrics.edgeCount}</strong>
+              </span>
+              <span>
+                Peers: <strong className="text-slate-200">{report.metrics.peerCount}</strong>
+              </span>
+            </div>
+
+            {/* Starter Generator for 0% traditional sites */}
+            {!report.manifest && <StarterBundleCard targetUrl={report.targetUrl} />}
+
+            {/* Detailed Audit Checks */}
+            <section className="grid gap-4 md:grid-cols-2">
+              {report.checks.map((check) => (
+                <div
+                  key={check.id}
+                  className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 backdrop-blur flex items-start gap-3"
+                >
+                  {check.severity === 'pass' && <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" />}
+                  {check.severity === 'warn' && <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />}
+                  {check.severity === 'fail' && <XCircle className="h-5 w-5 text-rose-400 shrink-0 mt-0.5" />}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-semibold text-white">{check.title}</h3>
+                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-300 shrink-0">
+                        {check.points}/{check.maxPoints} pts
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-400">{check.detail}</p>
+                    {check.fix && (
+                      <div className="mt-2 rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-2.5 py-1.5 text-[11px] text-cyan-200/90">
+                        <span className="font-semibold text-cyan-400">How to fix: </span>
+                        {check.fix}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </section>
+          </div>
         )}
 
         {activeTab === 'topology' && (

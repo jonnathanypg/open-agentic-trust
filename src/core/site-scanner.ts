@@ -18,30 +18,38 @@ export async function scanAgenticSite(targetInput: string): Promise<SiteAuditRep
   let network: Record<string, unknown> | null = null;
   let links: Record<string, unknown> | null = null;
   let corsHeader: string | null = null;
+  let manifestLatencyMs: number | null = null;
+  let networkLatencyMs: number | null = null;
+  let totalPayloadBytes = 0;
 
   try {
+    const t0 = performance.now();
     const res = await fetch(manifestUrl, { mode: 'cors' });
+    manifestLatencyMs = performance.now() - t0;
     corsHeader = res.headers.get('access-control-allow-origin');
     if (res.ok) {
-      // If a cross-origin CORS fetch succeeded in the browser, CORS is allowed even if
-      // Access-Control-Allow-Origin is not exposed via Access-Control-Expose-Headers.
       if (!corsHeader) corsHeader = 'allowed (verified via browser CORS fetch)';
-      manifest = (await res.json()) as Record<string, unknown>;
+      const raw = await res.text();
+      totalPayloadBytes += new TextEncoder().encode(raw).length;
+      manifest = JSON.parse(raw) as Record<string, unknown>;
     }
   } catch {
     manifest = null;
   }
 
-  // Fetch primary network definition if declared (supports both `hocon` and `definition`)
   if (manifest && Array.isArray(manifest.networks) && manifest.networks.length > 0) {
     const first = manifest.networks[0] as { hocon?: string; definition?: string };
     const netPath = first?.hocon || first?.definition;
     if (netPath) {
       try {
         const netUrl = new URL(netPath, baseUrl).toString();
+        const t1 = performance.now();
         const netRes = await fetch(netUrl, { mode: 'cors' });
+        networkLatencyMs = performance.now() - t1;
         if (netRes.ok) {
-          network = (await netRes.json()) as Record<string, unknown>;
+          const rawNet = await netRes.text();
+          totalPayloadBytes += new TextEncoder().encode(rawNet).length;
+          network = JSON.parse(rawNet) as Record<string, unknown>;
         }
       } catch {
         network = null;
@@ -49,13 +57,14 @@ export async function scanAgenticSite(targetInput: string): Promise<SiteAuditRep
     }
   }
 
-  // Fetch links.json if declared or at root
   try {
     const linksPath = typeof manifest?.links === 'string' ? manifest.links : '/links.json';
     const linksUrl = new URL(linksPath, baseUrl).toString();
     const linksRes = await fetch(linksUrl, { mode: 'cors' });
     if (linksRes.ok) {
-      links = (await linksRes.json()) as Record<string, unknown>;
+      const rawLinks = await linksRes.text();
+      totalPayloadBytes += new TextEncoder().encode(rawLinks).length;
+      links = JSON.parse(rawLinks) as Record<string, unknown>;
     }
   } catch {
     links = null;
@@ -66,6 +75,9 @@ export async function scanAgenticSite(targetInput: string): Promise<SiteAuditRep
     manifest,
     network,
     links,
-    corsHeader
+    corsHeader,
+    manifestLatencyMs,
+    networkLatencyMs,
+    totalPayloadBytes
   });
 }

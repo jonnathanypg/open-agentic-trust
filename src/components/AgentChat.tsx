@@ -32,6 +32,13 @@ export function AgentChat({ llmConfig, report }: AgentChatProps) {
   const [loading, setLoading] = useState(false);
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [chainValid, setChainValid] = useState<boolean | null>(null);
+  const [peerConsentGranted, setPeerConsentGranted] = useState<boolean>(false);
+
+  const isExternalPeer = Boolean(
+    report?.manifest &&
+      report.targetUrl.startsWith('http') &&
+      !report.targetUrl.startsWith(window.location.origin)
+  );
 
   const handleSend = async (rawText?: string) => {
     const text = (rawText ?? input).trim();
@@ -145,6 +152,34 @@ export function AgentChat({ llmConfig, report }: AgentChatProps) {
             PII Shield Active
           </span>
         </div>
+
+        {isExternalPeer && !peerConsentGranted && (
+          <div className="mx-5 mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="font-semibold text-amber-300">
+                  Cross-Origin Peer Consent Card ({report?.targetUrl})
+                </div>
+                <p className="mt-0.5 text-slate-300">
+                  Approve sharing sanitized prompts with this external peer context? PII Shield will redact emails, phones, and API keys before dispatch.
+                </p>
+              </div>
+              <button
+                onClick={async () => {
+                  setPeerConsentGranted(true);
+                  await chainRef.current.append('peer_negotiator', 'user_consent_granted', {
+                    peer: report?.targetUrl,
+                    trustScore: report?.trustScore
+                  });
+                  setEntries(chainRef.current.getEntries());
+                }}
+                className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-300"
+              >
+                Approve Peer Context
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="flex-1 space-y-3 p-5 max-h-[420px] overflow-y-auto">
           {messages.map((m) => (
