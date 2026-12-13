@@ -44,6 +44,7 @@ export default function App() {
     try {
       const res = await scanAgenticSite(urlToScan);
       setReport(res);
+      setTargetUrl(res.targetUrl.replace(/\/agent-manifest\.json$/i, ''));
     } finally {
       setScanning(false);
     }
