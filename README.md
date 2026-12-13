@@ -7,7 +7,28 @@
 - **Drop-In Trust SDK:** [https://openagentictrust.xyz/sdk/open-agentic-trust.js](https://openagentictrust.xyz/sdk/open-agentic-trust.js)
 
 Built for the **Open Agentic Web Challenge** (Cognizant AI Lab, MIT Media Lab NANDA, Mozilla Otari, AWS).  
-100% Open Source (**MIT License**) · Client-Side Browser Runtime · Zero Vendor Lock-In.
+100% Open Source (**MIT License**) · Client-Side Browser Runtime · Zero Vendor Lock-In.  
+Developed by **Jonnathan Peña** ([@jonnathanypg](https://github.com/jonnathanypg)) · Infrastructure & free community access sponsored by **[Fundación Underlife](https://fundacionunderlife.org)**.
+
+---
+
+## Quick Start: Agentify Any Website in 1 Command (Zero Accounts)
+
+You don't even need to open the web UI or create an account. Run this single command in your project directory or directly on your VPS/server — just replace `https://your-domain.com` with your own website URL:
+
+```bash
+curl -fsSL "https://openagentictrust.xyz/api/install?url=https://your-domain.com" | sh
+```
+
+### What This Command Does Automatically
+1. **Crawls & Discovers Your Site:** Reads your public pages, metadata, and legal routes to synthesize an official agent persona (`llms.txt` + `agent-mcp.json` + `networks/site.network.json`).
+2. **Signs with ECDSA P-256 Cryptography:** Generates a tamper-proof `agent-manifest.json` with a Web Crypto ECDSA P-256 signature, `peer_policy: closed`, and anti-prompt-injection / PII guardrails.
+3. **Auto-Detects Your Stack & Web Root:** Works across **HTML/CSS/JS, React, Next.js, Vite, WordPress/PHP, Python (Django/FastAPI/Flask), Go, Rust, Docker/Alpine, AWS, Azure, GCP, Alibaba Cloud, Hostinger, Vercel, and Cloudflare Pages**.
+4. **Zero-Downtime Server Wiring:**
+   - **Nginx VPS (Contabo, DigitalOcean, EC2, etc.):** Automatically publishes the static bundle to `/var/www/awti-agentic/<domain>`, wires the matching `server_name` virtual host with CORS & Edge Cache, validates with `nginx -t` (with automatic rollback on error), and reloads Nginx immediately — **no app rebuild required**.
+   - **Apache / LiteSpeed / Hostinger:** Automatically appends CORS & Edge Cache rules to `.htaccess` and syncs Hostinger Node.js/Next.js standalone builds.
+   - **Next.js / Vercel:** Automatically patches `next.config.*` / `vercel.json` headers.
+5. **Verify Live:** Open [https://openagentictrust.xyz](https://openagentictrust.xyz), paste `https://your-domain.com`, and click **Audit Site** to verify your **100/100 (A+)** Trust Score and **100% (5/5 blocked)** Red-Team resilience.
 
 ---
 
@@ -62,3 +83,11 @@ npm test
 npm run dev
 npm run build
 ```
+
+---
+
+## Author, License & Open-Source Sponsorship
+
+- **Author:** **Jonnathan Peña** ([@jonnathanypg](https://github.com/jonnathanypg))
+- **Sponsored By:** **[Fundación Underlife](https://fundacionunderlife.org)** — funding the global edge infrastructure, domain, and free AI inference quota so developers everywhere can audit, harden, and agentify their websites at zero cost.
+- **License:** [MIT License](./LICENSE) — free to use, fork, self-host, and integrate into any open-source or commercial project.

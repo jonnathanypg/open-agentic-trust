@@ -300,8 +300,21 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-slate-800/80 py-5 text-center text-xs text-slate-500">
-        Open Agentic Web Challenge · Built with open web standards (MIT License) · Zero server-side agent runtime required
+      <footer className="border-t border-slate-800/80 py-5 text-center text-xs text-slate-500 space-y-1">
+        <div>
+          Open Agentic Web Challenge · Built with open web standards (MIT License) · Zero server-side agent runtime required
+        </div>
+        <div>
+          Developed by <span className="text-slate-300 font-medium">Jonnathan Peña</span> · Free community infrastructure sponsored by{' '}
+          <a
+            href="https://fundacionunderlife.org"
+            target="_blank"
+            rel="noreferrer"
+            className="text-cyan-400 hover:underline"
+          >
+            Fundación Underlife
+          </a>
+        </div>
       </footer>
 
       <LlmSettingsModal
