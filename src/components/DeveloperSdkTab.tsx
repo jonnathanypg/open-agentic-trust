@@ -94,22 +94,30 @@ export function DeveloperSdkTab({ currentManifest, auditedUrl, onReaudit }: Deve
       code: `curl -fsSL "${origin}/api/install?url=${encodeURIComponent(cleanTarget)}" | sh`
     },
     php: {
-      title: 'PHP / WordPress One-Time Self-Deleting Installer',
+      title: 'PHP / WordPress One-Time Installer (works in functions.php or root)',
       subtitle:
-        'Save as awti-install.php in your web root (or paste into functions.php), then click "Confirm & Trigger Remote Install" below. It generates all 5 AI-tailored files on disk, deletes itself automatically, and closes the tab.',
+        'Paste at the bottom of your theme functions.php (or save as index.php), then click "Confirm & Trigger Remote Install" below. Writes all 5 AI-tailored files + CORS .htaccess to your site root (ABSPATH / DOCUMENT_ROOT) and closes the tab.',
       code: `<?php
-// One-time AWTI Self-Deleting Installer (auto-removes itself after first run)
+// One-time AWTI Installer (WordPress functions.php or standalone PHP)
 if (isset($_GET['awti_install'])) {
-  $json = file_get_contents('${agentifyApi}');
-  $bundle = json_decode($json, true);
+  $root = defined('ABSPATH') ? rtrim(ABSPATH, '/\\\\') : rtrim($_SERVER['DOCUMENT_ROOT'] ?: __DIR__, '/\\\\');
+  $api = '${agentifyApi}';
+  $json = @file_get_contents($api);
+  if (!$json && function_exists('curl_init')) {
+    $ch = curl_init($api); curl_setopt($ch, CURLOPT_RETURNTRANSFER, true); $json = curl_exec($ch); curl_close($ch);
+  }
+  $bundle = json_decode((string)$json, true);
   if (!empty($bundle['files'])) {
-    @mkdir(__DIR__ . '/networks', 0755, true);
+    @mkdir($root . '/networks', 0755, true);
     foreach ($bundle['files'] as $rel => $content) {
-      file_put_contents(__DIR__ . '/' . $rel, $content);
+      file_put_contents($root . '/' . $rel, $content);
     }
-    if (basename(__FILE__) === 'awti-install.php') { @unlink(__FILE__); }
+    $ht = $root . '/.htaccess';
+    if (file_exists($ht) && strpos((string)@file_get_contents($ht), 'AWTI Open Agentic Web') === false) {
+      @file_put_contents($ht, "\\n# AWTI Open Agentic Web CORS & Edge Cache\\n<IfModule mod_headers.c>\\n  <FilesMatch \\"^(agent-manifest\\\\.json|agent-mcp\\\\.json|site\\\\.network\\\\.json|llms\\\\.txt)$\\">\\n    Header set Access-Control-Allow-Origin \\"*\\"\\n    Header set Access-Control-Allow-Methods \\"GET, OPTIONS\\"\\n    Header set Cache-Control \\"public, max-age=3600, stale-while-revalidate=86400\\"\\n  </FilesMatch>\\n</IfModule>\\n", FILE_APPEND);
+    }
     header('Content-Type: text/html; charset=utf-8');
-    echo "<script>if(window.opener){window.opener.postMessage({type:'AWTI_INSTALL_CONFIRMED',origin:location.origin},'*');}setTimeout(()=>window.close(),400);</script>Installed 100/100 A+ Open Agentic Web bundle. Closing tab...";
+    echo "<script>if(window.opener){window.opener.postMessage({type:'AWTI_INSTALL_CONFIRMED',origin:location.origin},'*');}setTimeout(()=>window.close(),500);</script>Installed 100/100 A+ Open Agentic Web bundle in root. Closing tab...";
     exit;
   }
 }
@@ -157,10 +165,7 @@ await chain.append('front_agent', 'outbound_call', { masked }); // 2. SHA-256 re
 
   const handleTriggerPopupInstall = () => {
     setInstallStatus('Opening temporary handshake tab on target site...');
-    const targetPopupUrl =
-      stack === 'php'
-        ? `${cleanTarget}/awti-install.php?awti_install=1`
-        : `${cleanTarget}/?awti_install=1`;
+    const targetPopupUrl = `${cleanTarget}/?awti_install=1`;
     const popup = window.open(targetPopupUrl, 'awti_installer', 'width=520,height=360');
 
     const timer = setInterval(() => {
