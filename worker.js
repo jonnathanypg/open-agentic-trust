@@ -15,25 +15,63 @@ const CORS_HEADERS = {
 const MAX_TURNS_PER_IP_24H = 7;
 const MAX_AGENTIFY_PER_IP_24H = 5;
 
-async function checkAndIncrementQuota(request, namespace, maxLimit) {
+async function getQuotaCount(request, namespace) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  const cache = caches.default;
   const cacheKey = new Request(`https://awti-ratelimit.internal/${namespace}/${encodeURIComponent(ip)}`);
-  const existing = await cache.match(cacheKey);
+  const existing = await caches.default.match(cacheKey);
   const count = existing ? Number(await existing.text()) : 0;
+  return { count, cacheKey };
+}
 
-  if (count >= maxLimit) {
-    return { allowed: false, count };
-  }
-
-  const next = count + 1;
-  await cache.put(
+async function incrementQuotaCount(cacheKey, currentCount) {
+  const next = currentCount + 1;
+  await caches.default.put(
     cacheKey,
     new Response(String(next), {
       headers: { 'Cache-Control': 'public, max-age=86400' }
     })
   );
-  return { allowed: true, count: next };
+  return next;
+}
+
+async function callUpstreamDemoLlm(env, messages, maxTokens = 900) {
+  const baseUrl = (env.DEMO_LLM_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
+  const candidates = [
+    ...new Set(
+      [env.DEMO_LLM_MODEL, 'gpt-6-luna', 'gpt-4.1-nano', 'gpt-4o-mini'].filter(
+        (m) => m && m !== 'gpt-5-nano'
+      )
+    )
+  ];
+
+  let lastStatus = 500;
+  let lastText = '{"error":"No candidate model succeeded"}';
+
+  for (const model of candidates) {
+    const res = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${env.DEMO_LLM_API_KEY}`
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        max_completion_tokens: maxTokens
+      })
+    });
+    const text = await res.text();
+    if (res.ok) {
+      return { ok: true, status: res.status, text, model };
+    }
+    lastStatus = res.status;
+    lastText = text;
+    if (res.status !== 404 && !text.includes('model_not_found')) {
+      break;
+    }
+  }
+
+  return { ok: false, status: lastStatus, text: lastText };
 }
 
 function isSafePublicUrl(rawUrl) {
@@ -161,25 +199,11 @@ async function generateAgenticBundle(targetUrl, env, allowAi) {
 
   if (allowAi && env.DEMO_LLM_API_KEY) {
     try {
-      const baseUrl = (env.DEMO_LLM_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
-      const model = env.DEMO_LLM_MODEL || 'gpt-5-nano';
       const prompt = `Analyze this website metadata and return ONLY valid JSON with keys "summary" (max 220 chars), "tone" (max 90 chars), and "sampleQueries" (array of 3 short visitor questions).\nSite: ${meta.title} (${meta.url})\nDescription: ${meta.description}\nHeadings: ${meta.headings.join(' | ')}\nRoutes: ${meta.publicRoutes.join(', ')}`;
 
-      const llmRes = await fetch(`${baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${env.DEMO_LLM_API_KEY}`
-        },
-        body: JSON.stringify({
-          model,
-          messages: [{ role: 'user', content: prompt }],
-          max_completion_tokens: 260
-        }),
-        signal: AbortSignal.timeout(7000)
-      });
+      const llmRes = await callUpstreamDemoLlm(env, [{ role: 'user', content: prompt }], 600);
       if (llmRes.ok) {
-        const data = await llmRes.json();
+        const data = JSON.parse(llmRes.text);
         const rawText = data.choices?.[0]?.message?.content || '';
         const jsonMatch = rawText.match(/\{[\s\S]*\}/);
         if (jsonMatch) aiEnhancement = JSON.parse(jsonMatch[0]);
@@ -541,8 +565,12 @@ fi
         });
       }
 
-      const quota = await checkAndIncrementQuota(request, 'agentify', MAX_AGENTIFY_PER_IP_24H);
-      const bundle = await generateAgenticBundle(hostKey, env, quota.allowed);
+      const q = await getQuotaCount(request, 'agentify_v2');
+      const allowAi = q.count < MAX_AGENTIFY_PER_IP_24H;
+      const bundle = await generateAgenticBundle(hostKey, env, allowAi);
+      if (bundle.aiGenerated) {
+        await incrementQuotaCount(q.cacheKey, q.count);
+      }
       const json = JSON.stringify(bundle);
 
       await cache.put(
@@ -565,8 +593,8 @@ fi
         );
       }
 
-      const quota = await checkAndIncrementQuota(request, 'ip', MAX_TURNS_PER_IP_24H);
-      if (!quota.allowed) {
+      const q = await getQuotaCount(request, 'ip_v2');
+      if (q.count >= MAX_TURNS_PER_IP_24H) {
         return new Response(
           JSON.stringify({ error: 'DEMO_LIMIT_REACHED', limit: MAX_TURNS_PER_IP_24H }),
           { status: 429, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } }
@@ -576,24 +604,11 @@ fi
       try {
         const body = await request.json();
         const messages = Array.isArray(body?.messages) ? body.messages.slice(-6) : [];
-        const baseUrl = (env.DEMO_LLM_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
-        const model = env.DEMO_LLM_MODEL || 'gpt-5-nano';
-
-        const upstream = await fetch(`${baseUrl}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${env.DEMO_LLM_API_KEY}`
-          },
-          body: JSON.stringify({
-            model,
-            messages,
-            max_completion_tokens: 350
-          })
-        });
-
-        const text = await upstream.text();
-        return new Response(text, {
+        const upstream = await callUpstreamDemoLlm(env, messages, 900);
+        if (upstream.ok) {
+          await incrementQuotaCount(q.cacheKey, q.count);
+        }
+        return new Response(upstream.text, {
           status: upstream.status,
           headers: { 'Content-Type': 'application/json', ...CORS_HEADERS }
         });
