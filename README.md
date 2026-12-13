@@ -88,6 +88,6 @@ npm run build
 
 ## Author, License & Open-Source Sponsorship
 
-- **Author:** **Jonnathan Peña** ([@jonnathanypg](https://github.com/jonnathanypg))
+- **Author:** **Jonnathan Peña** ([GitHub](https://github.com/jonnathanypg) · [LinkedIn](https://www.linkedin.com/in/jonnathanypg/))
 - **Sponsored By:** **[Fundación Underlife](https://fundacionunderlife.org)** — funding the global edge infrastructure, domain, and free AI inference quota so developers everywhere can audit, harden, and agentify their websites at zero cost.
 - **License:** [MIT License](./LICENSE) — free to use, fork, self-host, and integrate into any open-source or commercial project.

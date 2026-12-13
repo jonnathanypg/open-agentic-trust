@@ -302,10 +302,28 @@ export default function App() {
 
       <footer className="border-t border-slate-800/80 py-5 text-center text-xs text-slate-500 space-y-1">
         <div>
-          Open Agentic Web Challenge · Built with open web standards (MIT License) · Zero server-side agent runtime required
+          Open Agentic Web Challenge ·{' '}
+          <a
+            href="https://github.com/jonnathanypg/open-agentic-trust"
+            target="_blank"
+            rel="noreferrer"
+            className="text-slate-300 hover:text-cyan-400 hover:underline"
+          >
+            GitHub (MIT License)
+          </a>{' '}
+          · Zero server-side agent runtime required
         </div>
         <div>
-          Developed by <span className="text-slate-300 font-medium">Jonnathan Peña</span> · Free community infrastructure sponsored by{' '}
+          Developed by{' '}
+          <a
+            href="https://www.linkedin.com/in/jonnathanypg/"
+            target="_blank"
+            rel="noreferrer"
+            className="text-slate-300 font-medium hover:text-cyan-400 hover:underline"
+          >
+            Jonnathan Peña
+          </a>{' '}
+          · Free community infrastructure sponsored by{' '}
           <a
             href="https://fundacionunderlife.org"
             target="_blank"
