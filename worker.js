@@ -388,19 +388,36 @@ export default {
       const apiEndpoint = `${url.origin}/api/agentify?url=${encodeURIComponent(target)}`;
       const script = `#!/usr/bin/env sh
 set -e
-WEB_ROOT="."
-for dir in public public_html static staticfiles htdocs www web out dist; do
-  if [ -d "$dir" ]; then WEB_ROOT="$dir"; break; fi
-done
+
+# Smart Web-Root Resolver (Local Project -> AWS / Azure / GCP / Alibaba Cloud / Docker)
+if [ -z "$WEB_ROOT" ]; then
+  for dir in public public_html static staticfiles htdocs www web out dist; do
+    if [ -d "$dir" ]; then WEB_ROOT="$dir"; break; fi
+  done
+fi
+
+if [ -z "$WEB_ROOT" ]; then
+  if [ -f "index.html" ] || [ -f "index.php" ] || [ -f "package.json" ] || [ -f "pyproject.toml" ] || [ -f "requirements.txt" ] || [ -f "composer.json" ] || [ -f ".htaccess" ]; then
+    WEB_ROOT="."
+  else
+    for cdir in /var/app/current/public /var/app/current /home/site/wwwroot/public /home/site/wwwroot /var/www/html /usr/share/nginx/html /srv/www/htdocs /srv/http; do
+      if [ -d "$cdir" ] && [ -w "$cdir" ]; then WEB_ROOT="$cdir"; break; fi
+    done
+  fi
+fi
+
+WEB_ROOT="\${WEB_ROOT:-.}"
 echo "[AWTI] Discovering & generating ECDSA-signed Open Agentic Web bundle for ${target}..."
 echo "[AWTI] Target web root: $WEB_ROOT"
 mkdir -p "$WEB_ROOT/networks"
-TMP_JSON=$(mktemp 2>/dev/null || echo "/tmp/awti_bundle_$$.json")
-trap 'rm -f "$TMP_JSON"' EXIT
-curl -fsSL "${apiEndpoint}" -o "$TMP_JSON"
 
-if command -v node >/dev/null 2>&1; then
-  node -e '
+if command -v node >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1 || command -v php >/dev/null 2>&1; then
+  TMP_JSON=$(mktemp 2>/dev/null || echo "/tmp/awti_bundle_$$.json")
+  trap 'rm -f "$TMP_JSON"' EXIT
+  curl -fsSL "${apiEndpoint}" -o "$TMP_JSON"
+
+  if command -v node >/dev/null 2>&1; then
+    node -e '
 const fs = require("fs"), path = require("path");
 const root = process.argv[1], data = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 for (const [rel, content] of Object.entries(data.files)) {
@@ -411,8 +428,8 @@ for (const [rel, content] of Object.entries(data.files)) {
 }
 console.log("[AWTI] Done! 100/100 A+ ECDSA Fingerprint:", data.fingerprint);
 ' "$WEB_ROOT" "$TMP_JSON"
-elif command -v python3 >/dev/null 2>&1; then
-  python3 - "$WEB_ROOT" "$TMP_JSON" << 'PYEOF'
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 - "$WEB_ROOT" "$TMP_JSON" << 'PYEOF'
 import json, os, sys
 root, tmp = sys.argv[1], sys.argv[2]
 with open(tmp, "r", encoding="utf-8") as f:
@@ -425,8 +442,8 @@ for rel, content in data["files"].items():
     print("  ✓ Created", full)
 print("[AWTI] Done! 100/100 A+ ECDSA Fingerprint:", data.get("fingerprint"))
 PYEOF
-elif command -v php >/dev/null 2>&1; then
-  php -r '
+  elif command -v php >/dev/null 2>&1; then
+    php -r '
 $root = $argv[1];
 $data = json_decode(file_get_contents($argv[2]), true);
 foreach ($data["files"] as $rel => $content) {
@@ -437,9 +454,15 @@ foreach ($data["files"] as $rel => $content) {
 }
 echo "[AWTI] Done! 100/100 A+ ECDSA Fingerprint: " . ($data["fingerprint"] ?? "") . "\n";
 ' "$WEB_ROOT" "$TMP_JSON"
+  fi
 else
-  echo "[AWTI] Error: node, python3, or php is required to unpack the JSON bundle." >&2
-  exit 1
+  # Pure-curl zero-runtime fallback for minimal Alpine / Go / Rust / Nginx Docker containers
+  echo "[AWTI] Minimal container detected (no node/python3/php) — using direct pure-curl file delivery..."
+  for rel in "agent-manifest.json" "networks/site.network.json" "agent-mcp.json" "llms.txt" "_headers"; do
+    curl -fsSL "${apiEndpoint}&file=$rel" -o "$WEB_ROOT/$rel"
+    echo "  ✓ Created $WEB_ROOT/$rel"
+  done
+  echo "[AWTI] Done! 100/100 A+ ECDSA-signed bundle installed via pure curl."
 fi
 
 # 1. Auto-enable CORS + Edge CDN Cache on Apache / LiteSpeed / Hostinger .htaccess
@@ -562,31 +585,43 @@ fi
         );
       }
 
+      const requestedFile = url.searchParams.get('file') || '';
       const hostKey = new URL(targetUrl).origin;
       const cache = caches.default;
       const domainCacheReq = new Request(`https://awti-bundle-cache.internal/${encodeURIComponent(hostKey)}`);
+      let bundleObj = null;
+
       const cached = await cache.match(domainCacheReq);
       if (cached) {
-        return new Response(cached.body, {
+        bundleObj = await cached.json();
+      } else {
+        const q = await getQuotaCount(request, 'agentify_v2');
+        const allowAi = q.count < MAX_AGENTIFY_PER_IP_24H;
+        bundleObj = await generateAgenticBundle(hostKey, env, allowAi);
+        if (bundleObj.aiGenerated) {
+          await incrementQuotaCount(q.cacheKey, q.count);
+        }
+        await cache.put(
+          domainCacheReq,
+          new Response(JSON.stringify(bundleObj), { headers: { 'Cache-Control': 'public, max-age=3600' } })
+        );
+      }
+
+      if (requestedFile) {
+        const fileContent = bundleObj?.files?.[requestedFile];
+        if (typeof fileContent !== 'string') {
+          return new Response('File not found in bundle', { status: 404, headers: CORS_HEADERS });
+        }
+        const contentType = requestedFile.endsWith('.json')
+          ? 'application/json; charset=utf-8'
+          : 'text/plain; charset=utf-8';
+        return new Response(fileContent, {
           status: 200,
-          headers: { 'Content-Type': 'application/json', ...CORS_HEADERS }
+          headers: { 'Content-Type': contentType, ...CORS_HEADERS }
         });
       }
 
-      const q = await getQuotaCount(request, 'agentify_v2');
-      const allowAi = q.count < MAX_AGENTIFY_PER_IP_24H;
-      const bundle = await generateAgenticBundle(hostKey, env, allowAi);
-      if (bundle.aiGenerated) {
-        await incrementQuotaCount(q.cacheKey, q.count);
-      }
-      const json = JSON.stringify(bundle);
-
-      await cache.put(
-        domainCacheReq,
-        new Response(json, { headers: { 'Cache-Control': 'public, max-age=3600' } })
-      );
-
-      return new Response(json, {
+      return new Response(JSON.stringify(bundleObj), {
         status: 200,
         headers: { 'Content-Type': 'application/json', ...CORS_HEADERS }
       });

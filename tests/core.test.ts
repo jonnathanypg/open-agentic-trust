@@ -8,6 +8,8 @@ import { autoHardenSite } from '../src/core/auto-hardener';
 import { buildSignedAgenticBundle, extractSiteMetadataFromHtml } from '../src/core/site-agentifier';
 // @ts-expect-error standalone JS SDK without .d.ts
 import * as sdk from '../sdk/open-agentic-trust.js';
+// @ts-expect-error standalone Cloudflare Worker JS module
+import worker from '../worker.js';
 import signedManifest from '../public/agent-manifest.json';
 
 describe('AWTI Core Trust & Privacy Modules', () => {
@@ -220,5 +222,19 @@ describe('AWTI Core Trust & Privacy Modules', () => {
     expect(audit.trustScore).toBe(100);
     expect(audit.grade).toBe('A+');
     expect(runRedTeamSimulation(audit).resilienceScore).toBe(100);
+  });
+
+  it('serves a cloud-universal /api/install POSIX script with AWS/Azure/GCP/Alibaba paths and pure-curl fallback', async () => {
+    const res = await worker.fetch(
+      new Request('https://awti.example/api/install?url=https%3A%2F%2Facme.example'),
+      {}
+    );
+    expect(res.status).toBe(200);
+    const script = await res.text();
+    expect(script).toContain('/var/app/current/public'); // AWS Elastic Beanstalk
+    expect(script).toContain('/home/site/wwwroot'); // Azure App Service
+    expect(script).toContain('/var/www/html'); // AWS EC2 / GCP / Alibaba Cloud Ubuntu/Debian
+    expect(script).toContain('/usr/share/nginx/html'); // Official Nginx / Alpine Docker
+    expect(script).toContain('&file=$rel'); // Zero-runtime pure-curl fallback
   });
 });
