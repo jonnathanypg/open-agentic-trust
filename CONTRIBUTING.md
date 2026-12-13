@@ -1,16 +1,31 @@
-# Contributing to AWTI (Open Agentic Trust)
+# Contributing to Open Agentic Trust (AWTI)
 
-Thank you for helping build open-source trust and privacy infrastructure for the **Open Agentic Web**!
+Thank you for your interest in contributing to **Open Agentic Trust (`openagentictrust.xyz`)**!
 
-## Development Setup
+## Governance & Merge Policy
 
-```bash
-npm install
-npm test
-npm run dev
-```
+This repository follows a strict **single-maintainer review model**:
+- Direct pushes to `main` are restricted.
+- All external contributions must be submitted via a **Pull Request (PR)** from a fork targeting `main`.
+- Every PR must pass automated CI checks (`npm test` and `npm run build`).
+- Every PR requires explicit review and approval from the project maintainer, **Jonnathan Peña (`@jonnathanypg`)**, before merging.
 
-## Guidelines
-- Keep the standalone SDK (`sdk/open-agentic-trust.js`) **zero-dependency** and 100% Web-standard (Web Crypto API + Fetch + ES Modules).
-- Ensure `npm test` and `npm run build` pass with zero TypeScript errors before opening a Pull Request.
-- Maintain compliance with the `cognizant-ai-labs/agentic-web` specification (`public/agent-manifest.json`, `public/networks/*.network.json`, `public/links.json`, `public/runtime/`).
+## How to Contribute
+
+1. **Fork** the repository on GitHub.
+2. **Create a feature branch** from `main`:
+   ```bash
+   git checkout -b feat/your-feature-name
+   ```
+3. **Make your changes** and verify locally:
+   ```bash
+   npm install
+   npm test
+   npm run build
+   ```
+4. **Open a Pull Request** targeting `main` with a clear description of what changed and why.
+5. Wait for CI to pass and for `@jonnathanypg` to review and merge.
+
+## License
+
+By contributing, you agree that your contributions will be licensed under the project's [MIT License](./LICENSE).
