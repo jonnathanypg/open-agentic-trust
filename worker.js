@@ -446,8 +446,8 @@ for (const cfg of ["next.config.ts", "next.config.mjs", "next.config.js"]) {
   if (src.includes("stale-while-revalidate=86400")) continue;
   if (src.includes("agent-manifest")) {
     src = src.replace(
-      /(\{\s*key:\s*['"]Access-Control-Allow-Methods['"][^}]+\},?)/,
-      "$1\n          { key: 'Cache-Control', value: 'public, max-age=3600, stale-while-revalidate=86400' },"
+      /(\\{\\s*key:\\s*['"]Access-Control-Allow-Methods['"][^}]+\\},?)/,
+      "$1\\n          { key: 'Cache-Control', value: 'public, max-age=3600, stale-while-revalidate=86400' },"
     );
     fs.writeFileSync(cfg, src);
     console.log("  ✓ Upgraded Edge Cache-Control in", cfg);
@@ -456,7 +456,7 @@ for (const cfg of ["next.config.ts", "next.config.mjs", "next.config.js"]) {
       "  async headers() {",
       "    return [",
       "      {",
-      "        source: '/:path(agent-manifest\\\\.json|agent-mcp\\\\.json|llms\\\\.txt|networks/.*)',",
+      "        source: '/:path(agent-manifest\\\\\\\\.json|agent-mcp\\\\\\\\.json|llms\\\\\\\\.txt|networks/.*)',",
       "        headers: [",
       "          { key: 'Access-Control-Allow-Origin', value: '*' },",
       "          { key: 'Access-Control-Allow-Methods', value: 'GET, OPTIONS' },",
@@ -465,8 +465,8 @@ for (const cfg of ["next.config.ts", "next.config.mjs", "next.config.js"]) {
       "      },",
       "    ];",
       "  },"
-    ].join("\n");
-    const patched = src.replace(/(const\s+nextConfig[^=]*=\s*\{)|(module\.exports\s*=\s*\{)/, (m) => m + "\n" + block);
+    ].join("\\n");
+    const patched = src.replace(/(const\\s+nextConfig[^=]*=\\s*\\{)|(module\\.exports\\s*=\\s*\\{)/, (m) => m + "\\n" + block);
     if (patched !== src) {
       fs.writeFileSync(cfg, patched);
       console.log("  ✓ Auto-configured CORS & Edge Cache in", cfg);
@@ -481,14 +481,14 @@ if (fs.existsSync("vercel.json")) {
     const hasRule = v.headers.some((h) => String(h.source || "").includes("agent-manifest"));
     if (!hasRule) {
       v.headers.push({
-        source: "/(agent-manifest\\.json|agent-mcp\\.json|llms\\.txt|networks/.*)",
+        source: "/(agent-manifest\\\\.json|agent-mcp\\\\.json|llms\\\\.txt|networks/.*)",
         headers: [
           { key: "Access-Control-Allow-Origin", value: "*" },
           { key: "Access-Control-Allow-Methods", value: "GET, OPTIONS" },
           { key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" }
         ]
       });
-      fs.writeFileSync("vercel.json", JSON.stringify(v, null, 2) + "\n");
+      fs.writeFileSync("vercel.json", JSON.stringify(v, null, 2) + "\\n");
       console.log("  ✓ Auto-configured CORS & Edge Cache in vercel.json");
     }
   } catch (_) {}
