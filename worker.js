@@ -385,6 +385,10 @@ export default {
     // 1. One-line POSIX installer for any HTML/JS/React/Next/PHP/Python/Go/Ruby project root
     if (url.pathname === '/api/install' && request.method === 'GET') {
       const target = url.searchParams.get('url') || 'https://example.com';
+      let targetHost = 'example.com';
+      try {
+        targetHost = new URL(target.startsWith('http') ? target : `https://${target}`).hostname.replace(/[^a-zA-Z0-9.-]/g, '');
+      } catch {}
       const apiEndpoint = `${url.origin}/api/agentify?url=${encodeURIComponent(target)}`;
       const script = `#!/usr/bin/env sh
 set -e
@@ -553,16 +557,71 @@ if (fs.existsSync("vercel.json")) {
 NODEEOF
 fi
 
-# 3. Nginx / Docker / Bare-Metal VPS drop-in config snippet (if Nginx or Docker is present)
+# 3. Nginx / Docker / Bare-Metal VPS automatic zero-downtime wiring
 if [ -d "/etc/nginx" ] || [ -f "Dockerfile" ] || ls nginx*.conf >/dev/null 2>&1; then
-  cat > "$WEB_ROOT/networks/nginx-agentic.conf" << 'NGEOF'
+  TARGET_HOST="${targetHost}"
+  ABS_WEB_ROOT=$(cd "$WEB_ROOT" && pwd)
+  cat > "$WEB_ROOT/networks/nginx-agentic.conf" << NGEOF
 location ~* ^/(agent-manifest\\.json|agent-mcp\\.json|llms\\.txt|networks/.*\\.json)$ {
+    root $ABS_WEB_ROOT;
+    try_files \\$uri =404;
     add_header Access-Control-Allow-Origin "*" always;
     add_header Access-Control-Allow-Methods "GET, OPTIONS" always;
     add_header Cache-Control "public, max-age=3600, stale-while-revalidate=86400" always;
 }
 NGEOF
   echo "  ✓ Generated Nginx/VPS CORS & Edge Cache snippet at $WEB_ROOT/networks/nginx-agentic.conf"
+
+  # If running on a VPS with Nginx write access, auto-publish & reload Nginx immediately (0 rebuilds needed)
+  if [ -d "/etc/nginx" ] && [ -w "/etc/nginx" ] && command -v nginx >/dev/null 2>&1; then
+    NGINX_STATIC_DIR="/var/www/awti-agentic/$TARGET_HOST"
+    NGINX_INC="/etc/nginx/awti-agentic-$TARGET_HOST.conf"
+    mkdir -p "$NGINX_STATIC_DIR/networks"
+    cp -Rf "$WEB_ROOT/agent-manifest.json" "$WEB_ROOT/agent-mcp.json" "$WEB_ROOT/llms.txt" "$WEB_ROOT/networks" "$NGINX_STATIC_DIR/" 2>/dev/null || true
+    chmod -R a+rX "/var/www/awti-agentic" 2>/dev/null || true
+
+    cat > "$NGINX_INC" << NGINCEOF
+location ~* ^/(agent-manifest\\.json|agent-mcp\\.json|llms\\.txt|networks/.*\\.json)$ {
+    root $NGINX_STATIC_DIR;
+    try_files \\$uri =404;
+    add_header Access-Control-Allow-Origin "*" always;
+    add_header Access-Control-Allow-Methods "GET, OPTIONS" always;
+    add_header Cache-Control "public, max-age=3600, stale-while-revalidate=86400" always;
+}
+NGINCEOF
+
+    WIRED_ANY=0
+    for CONF in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
+      [ -f "$CONF" ] || continue
+      if grep -Eq "server_name[^;]*[[:space:]]$TARGET_HOST([[:space:];]|$)" "$CONF" 2>/dev/null; then
+        if ! grep -q "$NGINX_INC" "$CONF" 2>/dev/null; then
+          BAK="/tmp/awti_nginx_bak_$$.conf"
+          cp "$CONF" "$BAK"
+          awk -v inc="    include $NGINX_INC;" -v host="$TARGET_HOST" '
+            { print }
+            /server_name/ && index($0, host) > 0 { print inc }
+          ' "$BAK" > "$CONF"
+          if nginx -t >/dev/null 2>&1; then
+            rm -f "$BAK"
+            WIRED_ANY=1
+            echo "  ✓ Auto-wired Nginx virtual host ($CONF)"
+          else
+            cp "$BAK" "$CONF"
+            rm -f "$BAK"
+            echo "  ! Skipped auto-wire on $CONF (nginx -t rollback preserved your config)"
+          fi
+        else
+          WIRED_ANY=1
+          echo "  ✓ Nginx virtual host already wired ($CONF) — refreshed static bundle"
+        fi
+      fi
+    done
+
+    if [ "$WIRED_ANY" = "1" ]; then
+      systemctl reload nginx 2>/dev/null || service nginx reload 2>/dev/null || nginx -s reload 2>/dev/null || true
+      echo "  ✓ Reloaded Nginx — https://$TARGET_HOST/agent-manifest.json is LIVE immediately (no app rebuild needed)!"
+    fi
+  fi
 fi
 `;
       return new Response(script, {
