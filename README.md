@@ -1,6 +1,6 @@
 # AWTI — AgenticWeb Trust & Inspector (`openagentictrust.xyz`)
 
-**The Lighthouse + Red-Team + 1-Click Auto-Hardener + Zero-Leak Privacy Proxy for the Open Agentic Web.**
+**The 16-Metric Trust Auditor + Red-Team Simulator + 1-Click Auto-Hardener + Zero-Leak Privacy Proxy for the Open Agentic Web.**
 
 - **Live Application:** [https://openagentictrust.xyz](https://openagentictrust.xyz)
 - **Public Manifest:** [https://openagentictrust.xyz/agent-manifest.json](https://openagentictrust.xyz/agent-manifest.json)
@@ -34,7 +34,7 @@ curl -fsSL "https://openagentictrust.xyz/api/install?url=https://your-domain.com
 
 ## Core Capabilities
 
-1. **Lighthouse-Style 16-Metric Site Inspector**: Paste any Open Agentic Website URL to evaluate 4 real-time sub-scores (**Spec Conformance**, **Security & Safety**, **Performance & Edge Latency**, and **Cryptographic Identity**) with actionable PageSpeed-style `How to fix` guidance.
+1. **16-Metric Agentic Trust & Spec Inspector**: Paste any Open Agentic Website URL to evaluate 4 real-time sub-scores (**Spec Conformance**, **Security & Safety**, **Performance & Edge Latency**, and **Cryptographic Identity**) with actionable `How to fix` remediation guidance.
 2. **Zero-Key Adversarial Red-Team Simulator & Multi-Hop Supply-Chain Crawler**: Stress-tests any `.network.json` and `agent-manifest.json` against 5 real attack vectors (Indirect Prompt-Override, BYOK Key Exfiltration, Unauthorized Peer Dispatch, Recursive Delegation Loops, and Manifest Tampering) and audits linked external peers.
 3. **1-Click Auto-Hardener (`Before → 100/100 A+`)**: Automatically patches missing `peer_policy`, injects anti-injection & PII guardrails, signs `agent-manifest.json` with **Web Crypto ECDSA P-256**, and exports ready-to-deploy files.
 4. **Zero-Leak Private Proxy Chat & SHA-256 Audit Receipts**: Chat either with the **AWTI 4-Agent Security Auditor** or simulate a private conversation with **any audited site's discovered agent persona** behind a client-side PII Firewall (zero data sent to the remote site; every turn sealed into a downloadable SHA-256 hash-chain receipt). Supports **Mozilla Otari** (recommended), OpenRouter, OpenAI, Groq, Ollama Local, plus 7 free built-in demo turns/day.
