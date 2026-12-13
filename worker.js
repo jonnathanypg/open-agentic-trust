@@ -416,6 +416,22 @@ else
   echo "[AWTI] Error: node, python3, or php is required to unpack the JSON bundle." >&2
   exit 1
 fi
+
+# Auto-enable CORS on Apache / LiteSpeed / Hostinger .htaccess if present
+HTACCESS_FILE="$WEB_ROOT/.htaccess"
+if [ -f "$HTACCESS_FILE" ] && ! grep -q "agent-manifest" "$HTACCESS_FILE" 2>/dev/null; then
+  cat >> "$HTACCESS_FILE" << 'HTEOF'
+
+# AWTI Open Agentic Web CORS Headers
+<IfModule mod_headers.c>
+    <FilesMatch "^(agent-manifest\.json|agent-mcp\.json|site\.network\.json|llms\.txt)$">
+        Header set Access-Control-Allow-Origin "*"
+        Header set Access-Control-Allow-Methods "GET, OPTIONS"
+    </FilesMatch>
+</IfModule>
+HTEOF
+  echo "  ✓ Added CORS headers to $HTACCESS_FILE"
+fi
 `;
       return new Response(script, {
         status: 200,
