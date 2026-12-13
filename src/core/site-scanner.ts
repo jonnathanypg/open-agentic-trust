@@ -1,18 +1,31 @@
 import { validateAgenticBundle, type SiteAuditReport } from './spec-validator';
 
-function normalizeManifestUrl(input: string): string {
-  const trimmed = input.trim();
+function normalizeManifestUrl(input: string): { primary: string; httpFallback: string | null } {
+  let trimmed = input.trim();
   if (!trimmed || trimmed === 'self' || trimmed === './agent-manifest.json') {
-    return `${window.location.origin}/agent-manifest.json`;
+    return { primary: `${window.location.origin}/agent-manifest.json`, httpFallback: null };
   }
-  const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  if (withProto.endsWith('.json')) return withProto;
-  return `${withProto.replace(/\/+$/, '')}/agent-manifest.json`;
+  // Fix common typos like "http:/example.com" or "https:/example.com"
+  trimmed = trimmed.replace(/^(https?):\/(?!\/)/i, '$1://');
+
+  const explicitlyHttp = /^http:\/\//i.test(trimmed);
+  const withHttps = explicitlyHttp
+    ? trimmed.replace(/^http:\/\//i, 'https://')
+    : /^https:\/\//i.test(trimmed)
+      ? trimmed
+      : `https://${trimmed}`;
+
+  const toManifest = (u: string) => (u.endsWith('.json') ? u : `${u.replace(/\/+$/, '')}/agent-manifest.json`);
+  return {
+    primary: toManifest(withHttps),
+    httpFallback: explicitlyHttp ? toManifest(trimmed) : null
+  };
 }
 
 export async function scanAgenticSite(targetInput: string): Promise<SiteAuditReport> {
-  const manifestUrl = normalizeManifestUrl(targetInput);
-  const baseUrl = manifestUrl.replace(/\/[^/]*$/, '/');
+  const { primary, httpFallback } = normalizeManifestUrl(targetInput);
+  let manifestUrl = primary;
+  let baseUrl = manifestUrl.replace(/\/[^/]*$/, '/');
 
   let manifest: Record<string, unknown> | null = null;
   let network: Record<string, unknown> | null = null;
@@ -22,16 +35,16 @@ export async function scanAgenticSite(targetInput: string): Promise<SiteAuditRep
   let networkLatencyMs: number | null = null;
   let totalPayloadBytes = 0;
 
-  try {
+  const tryFetchManifest = async (urlToFetch: string): Promise<Record<string, unknown> | null> => {
     const t0 = performance.now();
-    const res = await fetch(manifestUrl, { mode: 'cors', cache: 'no-cache' });
+    const res = await fetch(urlToFetch, { mode: 'cors', cache: 'no-cache' });
     manifestLatencyMs = performance.now() - t0;
     corsHeader = res.headers.get('access-control-allow-origin');
     if (res.ok) {
       if (!corsHeader) corsHeader = 'allowed (verified via browser CORS fetch)';
       const raw = await res.text();
       totalPayloadBytes += new TextEncoder().encode(raw).length;
-      manifest = JSON.parse(raw) as Record<string, unknown>;
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
 
       // Eliminate cold DNS/TLS handshake jitter on the first audit click by taking
       // one warmed-connection sample over the open HTTP/2 socket (still validating
@@ -39,7 +52,7 @@ export async function scanAgenticSite(targetInput: string): Promise<SiteAuditRep
       if (manifestLatencyMs > 600) {
         try {
           const tw0 = performance.now();
-          const warmRes = await fetch(manifestUrl, { mode: 'cors', cache: 'no-cache' });
+          const warmRes = await fetch(urlToFetch, { mode: 'cors', cache: 'no-cache' });
           if (warmRes.ok) {
             await warmRes.text();
             manifestLatencyMs = performance.now() - tw0;
@@ -48,9 +61,30 @@ export async function scanAgenticSite(targetInput: string): Promise<SiteAuditRep
           // Keep initial measurement if warm sample fails
         }
       }
+      return parsed;
+    }
+    return null;
+  };
+
+  try {
+    manifest = await tryFetchManifest(manifestUrl);
+    if (!manifest && httpFallback) {
+      manifestUrl = httpFallback;
+      baseUrl = manifestUrl.replace(/\/[^/]*$/, '/');
+      manifest = await tryFetchManifest(manifestUrl);
     }
   } catch {
-    manifest = null;
+    if (httpFallback) {
+      try {
+        manifestUrl = httpFallback;
+        baseUrl = manifestUrl.replace(/\/[^/]*$/, '/');
+        manifest = await tryFetchManifest(manifestUrl);
+      } catch {
+        manifest = null;
+      }
+    } else {
+      manifest = null;
+    }
   }
 
   if (manifest && Array.isArray(manifest.networks) && manifest.networks.length > 0) {
