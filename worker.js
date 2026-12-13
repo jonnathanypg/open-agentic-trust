@@ -34,15 +34,10 @@ async function incrementQuotaCount(cacheKey, currentCount) {
   return next;
 }
 
-async function callUpstreamDemoLlm(env, messages, maxTokens = 900) {
+async function callUpstreamDemoLlm(env, messages, maxTokens = 450, preferredModels = ['gpt-4.1-nano', 'gpt-6-luna', 'gpt-4o-mini']) {
   const baseUrl = (env.DEMO_LLM_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
-  const candidates = [
-    ...new Set(
-      [env.DEMO_LLM_MODEL, 'gpt-6-luna', 'gpt-4.1-nano', 'gpt-4o-mini'].filter(
-        (m) => m && m !== 'gpt-5-nano'
-      )
-    )
-  ];
+  const customModel = env.DEMO_LLM_MODEL && env.DEMO_LLM_MODEL !== 'gpt-5-nano' ? env.DEMO_LLM_MODEL : null;
+  const candidates = [...new Set([...preferredModels, ...(customModel ? [customModel] : [])])];
 
   let lastStatus = 500;
   let lastText = '{"error":"No candidate model succeeded"}';
@@ -201,7 +196,13 @@ async function generateAgenticBundle(targetUrl, env, allowAi) {
     try {
       const prompt = `Analyze this website metadata and return ONLY valid JSON with keys "summary" (max 220 chars), "tone" (max 90 chars), and "sampleQueries" (array of 3 short visitor questions).\nSite: ${meta.title} (${meta.url})\nDescription: ${meta.description}\nHeadings: ${meta.headings.join(' | ')}\nRoutes: ${meta.publicRoutes.join(', ')}`;
 
-      const llmRes = await callUpstreamDemoLlm(env, [{ role: 'user', content: prompt }], 600);
+      // Use gpt-6-luna for one-time AI script & manifest generation (with fallback to gpt-4.1-nano)
+      const llmRes = await callUpstreamDemoLlm(
+        env,
+        [{ role: 'user', content: prompt }],
+        650,
+        ['gpt-6-luna', 'gpt-4.1-nano', 'gpt-4o-mini']
+      );
       if (llmRes.ok) {
         const data = JSON.parse(llmRes.text);
         const rawText = data.choices?.[0]?.message?.content || '';
@@ -604,7 +605,13 @@ fi
       try {
         const body = await request.json();
         const messages = Array.isArray(body?.messages) ? body.messages.slice(-6) : [];
-        const upstream = await callUpstreamDemoLlm(env, messages, 900);
+        // Use gpt-4.1-nano for fast, ultra-low-cost AWTI Auditor & Private Proxy chat (with fallback to gpt-6-luna)
+        const upstream = await callUpstreamDemoLlm(
+          env,
+          messages,
+          450,
+          ['gpt-4.1-nano', 'gpt-6-luna', 'gpt-4o-mini']
+        );
         if (upstream.ok) {
           await incrementQuotaCount(q.cacheKey, q.count);
         }
