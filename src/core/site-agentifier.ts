@@ -250,12 +250,15 @@ export async function buildSignedAgenticBundle(
     '/*.json',
     '  Access-Control-Allow-Origin: *',
     '  Access-Control-Allow-Methods: GET, OPTIONS',
+    '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
     '',
     '/networks/*',
     '  Access-Control-Allow-Origin: *',
+    '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
     '',
     '/llms.txt',
     '  Access-Control-Allow-Origin: *',
+    '  Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
     ''
   ].join('\n');
 

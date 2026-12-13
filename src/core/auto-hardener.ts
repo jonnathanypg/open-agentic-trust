@@ -162,7 +162,7 @@ export async function autoHardenSite(report: SiteAuditReport): Promise<HardenedB
 
   const afterRedTeam = runRedTeamSimulation(afterReport);
 
-  const headersFile = `/*.json\n  Access-Control-Allow-Origin: *\n  Access-Control-Allow-Methods: GET, OPTIONS\n\n/networks/*\n  Access-Control-Allow-Origin: *\n\n/runtime/*\n  Access-Control-Allow-Origin: *\n`;
+  const headersFile = `/*.json\n  Access-Control-Allow-Origin: *\n  Access-Control-Allow-Methods: GET, OPTIONS\n  Cache-Control: public, max-age=3600, stale-while-revalidate=86400\n\n/networks/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: public, max-age=3600, stale-while-revalidate=86400\n\n/runtime/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: public, max-age=3600, stale-while-revalidate=86400\n`;
 
   return {
     beforeScore: report.trustScore,

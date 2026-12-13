@@ -332,7 +332,7 @@ async function generateAgenticBundle(targetUrl, env, allowAi) {
   ].join('\n');
 
   const headersTxt =
-    '/*.json\n  Access-Control-Allow-Origin: *\n  Access-Control-Allow-Methods: GET, OPTIONS\n\n/networks/*\n  Access-Control-Allow-Origin: *\n\n/llms.txt\n  Access-Control-Allow-Origin: *\n';
+    '/*.json\n  Access-Control-Allow-Origin: *\n  Access-Control-Allow-Methods: GET, OPTIONS\n  Cache-Control: public, max-age=3600, stale-while-revalidate=86400\n\n/networks/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: public, max-age=3600, stale-while-revalidate=86400\n\n/llms.txt\n  Access-Control-Allow-Origin: *\n  Cache-Control: public, max-age=3600, stale-while-revalidate=86400\n';
 
   return {
     host: meta.host,
@@ -417,20 +417,96 @@ else
   exit 1
 fi
 
-# Auto-enable CORS on Apache / LiteSpeed / Hostinger .htaccess if present
-HTACCESS_FILE="$WEB_ROOT/.htaccess"
-if [ -f "$HTACCESS_FILE" ] && ! grep -q "agent-manifest" "$HTACCESS_FILE" 2>/dev/null; then
-  cat >> "$HTACCESS_FILE" << 'HTEOF'
+# 1. Auto-enable CORS + Edge CDN Cache on Apache / LiteSpeed / Hostinger .htaccess
+for HTACCESS_FILE in "$WEB_ROOT/.htaccess" "./.htaccess"; do
+  if [ -f "$HTACCESS_FILE" ] && ! grep -q "AWTI Open Agentic Web" "$HTACCESS_FILE" 2>/dev/null; then
+    cat >> "$HTACCESS_FILE" << 'HTEOF'
 
-# AWTI Open Agentic Web CORS Headers
+# AWTI Open Agentic Web CORS & Edge Cache Headers
 <IfModule mod_headers.c>
     <FilesMatch "^(agent-manifest\.json|agent-mcp\.json|site\.network\.json|llms\.txt)$">
         Header set Access-Control-Allow-Origin "*"
         Header set Access-Control-Allow-Methods "GET, OPTIONS"
+        Header set Cache-Control "public, max-age=3600, stale-while-revalidate=86400"
     </FilesMatch>
 </IfModule>
 HTEOF
-  echo "  ✓ Added CORS headers to $HTACCESS_FILE"
+    echo "  ✓ Configured CORS & Edge Cache in $HTACCESS_FILE"
+  fi
+done
+
+# 2. Auto-configure Next.js (next.config.ts / .mjs / .js) & Vercel (vercel.json) if Node is available
+if command -v node >/dev/null 2>&1; then
+  node -e '
+const fs = require("fs");
+
+// Next.js config patcher (CORS + Edge CDN Cache-Control so CDN serves <100ms without Node cold-starts)
+for (const cfg of ["next.config.ts", "next.config.mjs", "next.config.js"]) {
+  if (!fs.existsSync(cfg)) continue;
+  let src = fs.readFileSync(cfg, "utf8");
+  if (src.includes("stale-while-revalidate=86400")) continue;
+  if (src.includes("agent-manifest")) {
+    // Upgrade existing agent-manifest header block to include Edge Cache-Control
+    src = src.replace(
+      /(\\{\\s*key:\\s*[\x27"]Access-Control-Allow-Methods[\x27"][^}]+\\},?)/,
+      "$1\\n          { key: \x27Cache-Control\x27, value: \x27public, max-age=3600, stale-while-revalidate=86400\x27 },"
+    );
+    fs.writeFileSync(cfg, src);
+    console.log("  ✓ Upgraded Edge Cache-Control in", cfg);
+  } else if (!src.includes("async headers()")) {
+    const block = `  async headers() {
+    return [
+      {
+        source: "/:path(agent-manifest\\\\.json|agent-mcp\\\\.json|llms\\\\.txt|networks/.*)",
+        headers: [
+          { key: "Access-Control-Allow-Origin", value: "*" },
+          { key: "Access-Control-Allow-Methods", value: "GET, OPTIONS" },
+          { key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" },
+        ],
+      },
+    ];
+  },`;
+    const patched = src.replace(/(const\\s+nextConfig[^=]*=\\s*\\{)|(module\\.exports\\s*=\\s*\\{)/, (m) => m + "\\n" + block);
+    if (patched !== src) {
+      fs.writeFileSync(cfg, patched);
+      console.log("  ✓ Auto-configured CORS & Edge Cache in", cfg);
+    }
+  }
+}
+
+// Vercel config merger (if vercel.json exists, non-destructively ensure headers)
+if (fs.existsSync("vercel.json")) {
+  try {
+    const v = JSON.parse(fs.readFileSync("vercel.json", "utf8"));
+    v.headers = Array.isArray(v.headers) ? v.headers : [];
+    const hasRule = v.headers.some((h) => String(h.source || "").includes("agent-manifest"));
+    if (!hasRule) {
+      v.headers.push({
+        source: "/(agent-manifest\\\\.json|agent-mcp\\\\.json|llms\\\\.txt|networks/.*)",
+        headers: [
+          { key: "Access-Control-Allow-Origin", value: "*" },
+          { key: "Access-Control-Allow-Methods", value: "GET, OPTIONS" },
+          { key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" }
+        ]
+      });
+      fs.writeFileSync("vercel.json", JSON.stringify(v, null, 2) + "\\n");
+      console.log("  ✓ Auto-configured CORS & Edge Cache in vercel.json");
+    }
+  } catch (_) {}
+}
+'
+fi
+
+# 3. Nginx / Docker / Bare-Metal VPS drop-in config snippet (if Nginx or Docker is present)
+if [ -d "/etc/nginx" ] || [ -f "Dockerfile" ] || ls nginx*.conf >/dev/null 2>&1; then
+  cat > "$WEB_ROOT/networks/nginx-agentic.conf" << 'NGEOF'
+location ~* ^/(agent-manifest\.json|agent-mcp\.json|llms\.txt|networks/.*\.json)$ {
+    add_header Access-Control-Allow-Origin "*" always;
+    add_header Access-Control-Allow-Methods "GET, OPTIONS" always;
+    add_header Cache-Control "public, max-age=3600, stale-while-revalidate=86400" always;
+}
+NGEOF
+  echo "  ✓ Generated Nginx/VPS CORS & Edge Cache snippet at $WEB_ROOT/networks/nginx-agentic.conf"
 fi
 `;
       return new Response(script, {
