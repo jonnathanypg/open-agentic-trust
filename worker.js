@@ -483,12 +483,14 @@ HTEOF
   fi
 done
 
-# 1b. Hostinger Managed Node.js live sync (if executed via SSH inside domains/<domain>/public_html)
-if [ -d "../hbuilds/current/nodejs/public" ]; then
-  mkdir -p "../hbuilds/current/nodejs/public/networks"
-  cp -Rf "$WEB_ROOT/agent-manifest.json" "$WEB_ROOT/agent-mcp.json" "$WEB_ROOT/llms.txt" "$WEB_ROOT/networks" "../hbuilds/current/nodejs/public/" 2>/dev/null || true
-  echo "  ✓ Synced bundle into active Hostinger Node.js build (../hbuilds/current/nodejs/public)"
-fi
+# 1b. Hostinger Managed Node.js & Next.js Standalone live sync
+for SYNC_DIR in "../hbuilds/current/nodejs/public" ".next/standalone/public"; do
+  if [ -d "$SYNC_DIR" ]; then
+    mkdir -p "$SYNC_DIR/networks"
+    cp -Rf "$WEB_ROOT/agent-manifest.json" "$WEB_ROOT/agent-mcp.json" "$WEB_ROOT/llms.txt" "$WEB_ROOT/networks" "$SYNC_DIR/" 2>/dev/null || true
+    echo "  ✓ Synced bundle into active Node/Next.js build ($SYNC_DIR)"
+  fi
+done
 
 # 2. Auto-configure Next.js (next.config.ts / .mjs / .js) & Vercel (vercel.json) if Node is available
 if command -v node >/dev/null 2>&1; then
