@@ -7,7 +7,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite --port 5173 --host",
-    "build": "tsc -b && vite build",
+    "build": "node --check worker.js && tsc -b && vite build",
     "preview": "vite preview --port 4173 --host",
     "test": "vitest run",
     "test:watch": "vitest"
