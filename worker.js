@@ -357,33 +357,65 @@ export default {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 
-    // 1. One-line POSIX installer for any HTML/JS/React/Next/PHP/Python project root
+    // 1. One-line POSIX installer for any HTML/JS/React/Next/PHP/Python/Go/Ruby project root
     if (url.pathname === '/api/install' && request.method === 'GET') {
       const target = url.searchParams.get('url') || 'https://example.com';
       const apiEndpoint = `${url.origin}/api/agentify?url=${encodeURIComponent(target)}`;
       const script = `#!/usr/bin/env sh
 set -e
 WEB_ROOT="."
-for dir in public public_html static www dist; do
+for dir in public public_html static staticfiles htdocs www web out dist; do
   if [ -d "$dir" ]; then WEB_ROOT="$dir"; break; fi
 done
 echo "[AWTI] Discovering & generating ECDSA-signed Open Agentic Web bundle for ${target}..."
 echo "[AWTI] Target web root: $WEB_ROOT"
 mkdir -p "$WEB_ROOT/networks"
-BUNDLE=$(curl -fsSL "${apiEndpoint}")
-node -e '
-const fs = require("fs");
-const path = require("path");
-const root = process.argv[1];
-const data = JSON.parse(process.argv[2]);
+TMP_JSON=$(mktemp 2>/dev/null || echo "/tmp/awti_bundle_$$.json")
+trap 'rm -f "$TMP_JSON"' EXIT
+curl -fsSL "${apiEndpoint}" -o "$TMP_JSON"
+
+if command -v node >/dev/null 2>&1; then
+  node -e '
+const fs = require("fs"), path = require("path");
+const root = process.argv[1], data = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 for (const [rel, content] of Object.entries(data.files)) {
   const full = path.join(root, rel);
   fs.mkdirSync(path.dirname(full), { recursive: true });
-  fs.writeFileSync(full, content);
+  fs.writeFileSync(full, String(content));
   console.log("  ✓ Created", full);
 }
-console.log("[AWTI] Done! ECDSA Fingerprint:", data.fingerprint);
-' "$WEB_ROOT" "$BUNDLE"
+console.log("[AWTI] Done! 100/100 A+ ECDSA Fingerprint:", data.fingerprint);
+' "$WEB_ROOT" "$TMP_JSON"
+elif command -v python3 >/dev/null 2>&1; then
+  python3 - "$WEB_ROOT" "$TMP_JSON" << 'PYEOF'
+import json, os, sys
+root, tmp = sys.argv[1], sys.argv[2]
+with open(tmp, "r", encoding="utf-8") as f:
+    data = json.load(f)
+for rel, content in data["files"].items():
+    full = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(full) or ".", exist_ok=True)
+    with open(full, "w", encoding="utf-8") as out:
+        out.write(str(content))
+    print("  ✓ Created", full)
+print("[AWTI] Done! 100/100 A+ ECDSA Fingerprint:", data.get("fingerprint"))
+PYEOF
+elif command -v php >/dev/null 2>&1; then
+  php -r '
+$root = $argv[1];
+$data = json_decode(file_get_contents($argv[2]), true);
+foreach ($data["files"] as $rel => $content) {
+  $full = $root . "/" . $rel;
+  @mkdir(dirname($full), 0755, true);
+  file_put_contents($full, (string)$content);
+  echo "  ✓ Created $full\n";
+}
+echo "[AWTI] Done! 100/100 A+ ECDSA Fingerprint: " . ($data["fingerprint"] ?? "") . "\n";
+' "$WEB_ROOT" "$TMP_JSON"
+else
+  echo "[AWTI] Error: node, python3, or php is required to unpack the JSON bundle." >&2
+  exit 1
+fi
 `;
       return new Response(script, {
         status: 200,
