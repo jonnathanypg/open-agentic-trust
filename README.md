@@ -10,6 +10,12 @@ Built for the **Open Agentic Web Challenge** (Cognizant AI Lab, MIT Media Lab NA
 100% Open Source (**MIT License**) · Client-Side Browser Runtime · Zero Vendor Lock-In.  
 Developed by **Jonnathan Peña** ([@jonnathanypg](https://github.com/jonnathanypg)) · Infrastructure & free community access sponsored by **[Fundación Underlife](https://fundacionunderlife.org)**.
 
+### Watch the 2-Minute Live Demo
+
+[![Watch AWTI Open Agentic Trust Live Demo](https://img.youtube.com/vi/WRdMh1-cVWs/maxresdefault.jpg)](https://youtu.be/WRdMh1-cVWs)
+
+> Click the thumbnail above to watch **AWTI (`openagentictrust.xyz`)** live in the browser: 16-metric auditing, Zero-Key Red-Team simulation, 1-Click Auto-Hardener, Private Proxy Chat with PII Shield, and 1-Line AI Site Agentifier.
+
 ---
 
 ## Quick Start: Agentify Any Website in 1 Command (Zero Accounts)
